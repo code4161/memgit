@@ -44,6 +44,7 @@ def test_pyproject_matches():
 @pytest.mark.parametrize('rel', [
     'npm-wrapper/package.json',
     'vscode-extension/package.json',
+    'gemini-extension.json',
 ])
 def test_package_manifest_matches(rel):
     path = ROOT / rel
