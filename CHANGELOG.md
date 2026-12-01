@@ -1,6 +1,11 @@
 # Changelog
 
-## [0.17.0] - 2026-12-01
+## [0.18.0] - 2026-12-01
+
+### Added
+- **Every MCP tool has a title and annotations.** Read tools (resume_session, search_memories, get_memory, list_memories, get_checkpoint_log) say readOnlyHint; save_memory and verify_memory say they write and are not destructive; forget_memory says destructiveHint. Hosts can show a readable name and ask before a removal. Names, descriptions and input schemas are unchanged.
+- **The MCP tools are a library.** memgit.mcp_server.tool_definitions(remote=False) returns the tool list and handle_tool(repo, name, arguments, remote=False, project=None) runs one call, so a server other than the stdio one can serve the same tools. WRITE_TOOLS and READ_TOOLS name which tools change the store. With remote=True the project comes only from the project argument (none means every project in the store), and a call starts no cloud autosync, prints no cloud offer and gives no backup or gc advice. memgit serve behaves as before.
+- Repository.commit takes autosync=False for a caller that pushes the store itself.
 
 ### Added
 - memgit tips EMAIL asks memgit.dev for four short setup emails over ten days. It sends the address and nothing else; memgit.dev emails a confirmation link first, and every tip has a one-click unsubscribe link. MEMGIT_TIPS_URL points it elsewhere for tests.
