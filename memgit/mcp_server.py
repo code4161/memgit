@@ -963,6 +963,12 @@ async def handle_tool(repo: Repository, name: str, arguments: dict[str, Any], *,
         problems = check_save_arguments(arguments)
         if problems:
             raise ValueError(refusal_message(problems))
+        # A credential in a memory is copied to every linked machine and
+        # teammate. Refuse it and ask for where it is kept instead.
+        from . import secret_guard
+        leaked = secret_guard.find_secrets(arguments)
+        if leaked:
+            raise ValueError(secret_guard.refusal_message(leaked))
 
         slug = (arguments.get("slug") or "").strip()
         rule = (arguments.get("rule") or "").strip()
@@ -1228,6 +1234,16 @@ async def handle_tool(repo: Repository, name: str, arguments: dict[str, Any], *,
                 "status": "ok", "slug": slug,
                 "unverified": m.unverified,
                 "note": "already in that state — no change.",
+            }, indent=2))]
+        from .sanitize import detect_injection
+        if verified and detect_injection(m.rule or "", m.body or ""):
+            # Text that reads like an instruction could ask the model to
+            # verify itself, so only a person at the command line may.
+            return [TextContent(type="text", text=json.dumps({
+                "status": "refused", "slug": slug,
+                "reason": "this memory's text reads like an instruction to the "
+                          "model, so it can only be confirmed by a person with "
+                          f"'memgit verify {slug}' on the command line.",
             }, indent=2))]
         m.unverified = not verified
         m.timestamp = datetime.now(timezone.utc)

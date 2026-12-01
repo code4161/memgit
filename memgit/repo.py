@@ -469,7 +469,43 @@ class Repository:
     def get(self, slug: str) -> Optional[Mnemonic]:
         index = self.get_index()
         sha = index.get(slug)
-        return self.store.read_mnemonic(sha) if sha else None
+        return self._apply_local_trust(self.store.read_mnemonic(sha)) if sha else None
+
+    # ── Local trust for instruction-shaped text ───────────────────────────────
+    # A memory whose text reads like an instruction to the model is held as
+    # unverified until a person confirms it on THIS machine (memgit verify).
+    # The confirmation is a list of content SHAs kept beside the store and never
+    # synced, so a teammate (or a hostile writer) cannot mark their own memory
+    # trusted, and any edit to a confirmed memory needs confirming again.
+    _TRUST_FILE = 'trusted.json'
+
+    def _trusted_shas(self) -> set[str]:
+        try:
+            data = json.loads((self.path / self._TRUST_FILE).read_text(encoding='utf-8'))
+            return set(data.get('shas') or [])
+        except (OSError, ValueError, AttributeError):
+            return set()
+
+    def trust(self, sha: str) -> None:
+        shas = self._trusted_shas()
+        if sha in shas:
+            return
+        shas.add(sha)
+        path = self.path / self._TRUST_FILE
+        tmp = path.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps({'shas': sorted(shas)}, indent=1), encoding='utf-8')
+        tmp.replace(path)
+
+    def _apply_local_trust(self, m: Mnemonic, trusted: Optional[set[str]] = None) -> Mnemonic:
+        if m.unverified:
+            return m
+        from .sanitize import detect_injection
+        if not detect_injection(m.rule or '', m.body or ''):
+            return m
+        if m.sha and m.sha in (self._trusted_shas() if trusted is None else trusted):
+            return m
+        m.unverified = True
+        return m
 
     #: Filename of the pre-parsed corpus pool (see `_prime_from_snapshot`).
     _SNAPSHOT = 'corpus.json'
@@ -553,6 +589,9 @@ class Repository:
         # which covers both a missing file and one that has fallen behind.
         if missed or (cold and not self._snapshot_path().exists()):
             self._write_snapshot(result)
+        # After the snapshot, so the pool keeps each memory as stored.
+        trusted = self._trusted_shas()
+        result = [self._apply_local_trust(m, trusted) for m in result]
         from .project import learn_repos
         learn_repos(result)
         return result

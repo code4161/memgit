@@ -253,6 +253,15 @@ def add(slug, rule, type_code, why, when, tags, priority, body, project,
                   'saved. Wrap markup in backticks to quote it on '
                   'purpose.[/red]')
         sys.exit(1)
+    from . import secret_guard
+    leaked = secret_guard.find_secrets(
+        {'slug': slug, 'rule': rule, 'why': why, 'when': when, 'body': body,
+         'tags': tag_list})
+    if leaked:
+        err.print('[red]refused: the memory contains what looks like a '
+                  'credential (' + ', '.join(leaked) + '). Nothing was saved. '
+                  'Save where the secret is kept, never its value.[/red]')
+        sys.exit(1)
     # Same scoping semantics as MCP save_memory: absent → this workspace,
     # --global (or explicit empty string) → deliberately global. Detection
     # failing must never silently produce a global memory — quarantine it
@@ -295,6 +304,15 @@ def add(slug, rule, type_code, why, when, tags, priority, body, project,
         supersedes=sup_list,
         related=rel_list,
     )
+    # Same quarantine as MCP save_memory: instruction-shaped text is kept out
+    # of high-authority injection until someone confirms it with memgit verify.
+    from .sanitize import detect_injection
+    hits = detect_injection(rule, body or '')
+    if hits:
+        m.unverified = True
+        err.print('[yellow]saved as unverified: the text looks instruction-shaped ('
+                  + ', '.join(hits) + '). Confirm it with memgit verify '
+                  + slug + ' if it is a real rule.[/yellow]')
     sha = repo.add(m)
     from rich.markup import escape as _mesc
     sup_note = f'  supersedes {len(sup_list)}' if sup_list else ''
@@ -2598,7 +2616,9 @@ def verify(slug, undo):
     m.unverified = target
     m.timestamp = datetime.now(timezone.utc)
     m.sha = None
-    repo.add(m)
+    sha = repo.add(m)
+    if not target:
+        repo.trust(sha)   # confirmed by a person on this machine
     repo.commit(message=f'{"unverify" if target else "verify"}: {slug}')
     console.print(f'[green]✓[/green] {slug} → '
                   f'{"candidate (unverified)" if target else "verified / trusted"}')
