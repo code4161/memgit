@@ -1,8 +1,9 @@
 """The declared `mcp` range must exclude every version with a known advisory.
 
 memgit speaks stdio and imports only `mcp.server.Server` and `mcp.types`, so
-none of the six published MCP-SDK advisories was ever reachable here: five are
-in the SDK's HTTP, SSE and WebSocket server transports, and the sixth needs
+none of the eleven published MCP-SDK advisories was ever reachable here: they
+are in the SDK's HTTP, SSE and WebSocket transports, its OAuth client, its
+bearer-token server auth and its schema $ref fetching, and one needs
 `server.experimental.enable_tasks()`, which memgit never calls. That is an
 argument about today's code, and it is not what a resolver or a supply-chain
 scanner reads: they read the range. So the range states the floor, and this
@@ -24,7 +25,7 @@ import pytest
 PYPROJECT = Path(__file__).resolve().parent.parent / 'pyproject.toml'
 
 #: advisory -> the highest version it affects. Sources: GitHub Advisory
-#: Database, read 2026-09-11.
+#: Database, read 2026-09-11 and again 2026-12-01.
 VULNERABLE_MCP_VERSIONS = {
     'CVE-2025-53366 (FastMCP validation-error DoS)': '1.9.3',
     'CVE-2025-53365 (Streamable HTTP unhandled exception)': '1.9.4',
@@ -32,6 +33,11 @@ VULNERABLE_MCP_VERSIONS = {
     'CVE-2026-52869 (HTTP transports skip principal check)': '1.27.1',
     'CVE-2026-52870 (experimental task handlers leak across sessions)': '1.27.1',
     'CVE-2026-59950 (WebSocket transport skips Host/Origin check)': '1.28.0',
+    'CVE-2026-59951 (StreamableHTTP unbounded sessions)': '1.29.1',
+    'CVE-2026-116684 (server bearer auth accepts other issuers)': '1.29.1',
+    'CVE-2026-116685 (HTTP client follows cross-origin redirects)': '1.29.1',
+    'CVE-2026-116686 (client fetches server-chosen $ref URLs)': '1.29.1',
+    'CVE-2026-115563 (OAuth client sends credentials to server-chosen AS)': '1.29.1',
 }
 
 

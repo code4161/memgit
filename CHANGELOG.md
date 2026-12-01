@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.18.1] - 2026-12-01
+
+### Security
+- The mcp SDK floor is now 1.30.0 (was 1.28.1). Five advisories published between 2026-10-15 and 2026-11-19 affect mcp 1.28.1 to 1.29.1: CVE-2026-115563 (the OAuth client could send credentials to an authorization server the MCP server chose), CVE-2026-116684, CVE-2026-116685, CVE-2026-116686 and CVE-2026-59951. They are in the SDK's OAuth client, HTTP transports, bearer-token server auth and schema $ref fetching; memgit runs a stdio server and uses none of them, so none was reachable. The range is what a resolver may install and what supply-chain scanners grade, so it now excludes all eleven published advisories. A fresh install already resolved 1.30.0.
+
 ## [0.18.0] - 2026-12-01
 
 ### Added
