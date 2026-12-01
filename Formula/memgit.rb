@@ -3,8 +3,8 @@ class Memgit < Formula
 
   desc "One memory for Claude Code, Cursor and Codex on every machine, versioned"
   homepage "https://memgit.dev"
-  url "https://files.pythonhosted.org/packages/source/m/memgit/memgit-0.18.0.tar.gz"
-  sha256 "c3b7c93a9b10738af79710019d312a8b3a539ea342ccc451df8ca13332659a38"
+  url "https://files.pythonhosted.org/packages/source/m/memgit/memgit-0.18.1.tar.gz"
+  sha256 "aad25ed2990f61f11e6c31cb38323a0f2969698c113308b16474564a2d5e2569"
   license "MIT"
 
   depends_on "python@3.12"
