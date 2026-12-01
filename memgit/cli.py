@@ -183,18 +183,25 @@ def init(ctx, directory, yes, no_setup):
                                   f'run memgit setup hooks later.[/dim]')
             connected = True
 
+    # The tools init connected count towards the setup trigger, but init shows
+    # its own line below, so the tools offer is not repeated in this run.
+    _record_setup_tools()
+    _SETUP_CONNECTED.clear()
+    try:
+        from .synchint import show_for_event
+        offer = show_for_event(repo.path, len(repo.list()), 'init')
+    except Exception:
+        offer = None
     if connected:
         console.print('\n[green]Ready.[/green] Restart your AI tool; it now starts every '
                       'session with this memory and saves what it learns.')
         console.print('  [bold]memgit resume[/bold]        what your AI will see at session start')
-        console.print('  [bold]memgit cloud signup[/bold]  the same memory on your other machines '
-                      'and for your team, end-to-end encrypted (14 days free, no card)')
     else:
         console.print(f'\n[bold]Next steps[/bold]')
         console.print(f'  1. [bold]memgit setup[/bold]         connect your AI tools')
         console.print(f'  2. [bold]memgit onboard[/bold]       seed memories for a project that has none')
-        console.print(f'  3. [bold]memgit cloud signup[/bold]  sync across machines and your team '
-                      f'(14 days free, no card)')
+    if offer:
+        console.print(f'\n{offer}', soft_wrap=True)
 
 
 # ── add ───────────────────────────────────────────────────────────────────────
@@ -3598,6 +3605,40 @@ def setup(ctx):
     """
     if ctx.invoked_subcommand is None:
         _setup_wizard()
+        _sync_hint_after_setup()
+
+
+@setup.result_callback()
+def _setup_done(*_args, **_kwargs):
+    _sync_hint_after_setup()
+
+
+#: Tools this process connected memgit to (labels), so the setup commands can
+#: tell when memgit serves a second AI tool on the machine.
+_SETUP_CONNECTED: list = []
+
+
+def _record_setup_tools():
+    """Merge the tools this run connected into the store's hint state.
+    Returns the store, or None when there is no store to record into."""
+    if not _SETUP_CONNECTED:
+        return None
+    try:
+        repo = Repository.find()
+        from .synchint import record_tools
+        record_tools(repo.path, _SETUP_CONNECTED)
+        return repo
+    except Exception:
+        return None
+
+
+def _sync_hint_after_setup() -> None:
+    """After memgit setup connects a tool: once memgit serves two or more AI
+    tools from this store, offer cloud once. Never blocks, never raises."""
+    repo = _record_setup_tools()
+    _SETUP_CONNECTED.clear()
+    if repo is not None:
+        _sync_hint_after(repo, 'tools')
 
 
 def _run_target(label: str, config_path: Path, patch_fn, dry_run: bool) -> None:
@@ -3610,6 +3651,8 @@ def _run_target(label: str, config_path: Path, patch_fn, dry_run: bool) -> None:
 
     try:
         status = patch_fn(config_path, dry_run=dry_run, client=_client_slug(label))
+        if not dry_run:
+            _SETUP_CONNECTED.append(label)
         icon = '[green]✓[/green]' if 'registered' in status or 'already' in status else '[yellow]↻[/yellow]'
         note = ' [dim](dry run)[/dim]' if dry_run else ''
         console.print(f'{icon} {label}: {status}{note}')

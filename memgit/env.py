@@ -73,7 +73,8 @@ KNOWN_ENV_VARS: dict[str, str] = {
     ),
     'MEMGIT_NO_SYNC_HINT': (
         'Set to 1/true/yes to never show the one-line memgit cloud offer in the '
-        'session digest and after export or backup. The offer is decided from '
+        'session digest, after memgit init, after memgit setup connects a second '
+        'AI tool, and after export or backup. The offer is decided from '
         'the store alone and sends nothing.'
     ),
     'MEMGIT_AUTOSYNC_WAIT': (

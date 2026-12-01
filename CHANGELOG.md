@@ -5,6 +5,7 @@
 ### Added
 - memgit tips EMAIL asks memgit.dev for four short setup emails over ten days. It sends the address and nothing else; memgit.dev emails a confirmation link first, and every tip has a one-click unsubscribe link. MEMGIT_TIPS_URL points it elsewhere for tests.
 - The one-line memgit cloud offer now ends with the same command for setup tips.
+- The memgit cloud offer also shows once when memgit setup connects a second AI tool ("memgit now serves 2 AI tools on this machine...") and once at the end of memgit init, which replaces init's fixed cloud line. Every offer now says the memory is end-to-end encrypted and that the 14-day trial starts when a second machine or a teammate joins, with no card. Tool names only are kept in .memgit/sync-hint.json; nothing is sent. MEMGIT_NO_SYNC_HINT=1 and memgit cloud hint off silence all of it.
 
 ## [0.16.0] - 2026-11-12
 

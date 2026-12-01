@@ -60,7 +60,8 @@ class TestCountTrigger:
         _fill(repo, 50)
         first = _digest(repo, monkeypatch)
         assert '50 memories are on this machine. memgit cloud signup' in first
-        assert '(14 days free, no card). Setup tips by email: memgit tips <your email>.' in first
+        assert ('end-to-end encrypted (14-day trial starts when a second machine or a teammate '
+                'joins, no card). Setup tips by email: memgit tips <your email>.') in first
         assert 'memgit cloud signup' not in _digest(repo, monkeypatch)
 
     def test_two_fifty_shows_after_fifty_has(self, repo):
@@ -148,6 +149,75 @@ class TestExportAndBackupTrigger:
 
 
 # ── suppression ─────────────────────────────────────────────────────────────
+
+class TestToolsTrigger:
+    """memgit setup connecting a second AI tool is a moment of need: the same
+    memory is now wanted in more than one place."""
+
+    def test_one_tool_is_silent(self, repo):
+        assert synchint.record_tools(repo.path, ['Claude Code']) == 1
+        assert synchint.pending(repo.path, 3, 'tools') is None
+
+    def test_second_tool_shows_once(self, repo):
+        synchint.record_tools(repo.path, ['Claude Code'])
+        synchint.record_tools(repo.path, ['Cursor', 'Claude Code'])
+        line = synchint.show_for_event(repo.path, 3, 'tools')
+        assert line.startswith('memgit now serves 2 AI tools on this machine. memgit cloud signup')
+        assert 'end-to-end encrypted' in line and 'no card' in line
+        assert synchint.show_for_event(repo.path, 3, 'tools') is None
+
+    def test_tools_event_never_falls_through_to_a_count_hint(self, repo):
+        synchint.record_tools(repo.path, ['Cursor'])
+        assert synchint.pending(repo.path, 300, 'tools') is None
+
+    def test_setup_command_shows_it_after_the_second_tool(self, repo, monkeypatch, tmp_path):
+        import memgit.cli as cli_mod
+        monkeypatch.setattr(cli_mod.Repository, 'find', classmethod(lambda cls, *a, **k: repo))
+        monkeypatch.setattr(cli_mod, '_patch_mcp_servers', lambda path, dry_run=False, client=None: 'registered')
+        monkeypatch.setattr(cli_mod.Path, 'home', classmethod(lambda cls: tmp_path))
+        (tmp_path / '.cursor').mkdir()
+        (tmp_path / '.windsurf').mkdir()
+        r1 = CliRunner().invoke(cli_mod.cli, ['setup', 'cursor'])
+        assert r1.exit_code == 0, r1.output
+        assert 'memgit cloud signup' not in r1.output
+        r2 = CliRunner().invoke(cli_mod.cli, ['setup', 'windsurf'])
+        assert 'memgit now serves 2 AI tools' in r2.output
+        r3 = CliRunner().invoke(cli_mod.cli, ['setup', 'cursor'])
+        assert 'memgit cloud signup' not in r3.output
+
+    def test_dry_run_records_nothing(self, repo, monkeypatch, tmp_path):
+        import memgit.cli as cli_mod
+        monkeypatch.setattr(cli_mod.Repository, 'find', classmethod(lambda cls, *a, **k: repo))
+        monkeypatch.setattr(cli_mod, '_patch_mcp_servers', lambda path, dry_run=False, client=None: 'registered')
+        monkeypatch.setattr(cli_mod.Path, 'home', classmethod(lambda cls: tmp_path))
+        (tmp_path / '.cursor').mkdir()
+        CliRunner().invoke(cli_mod.cli, ['setup', 'cursor', '--dry-run'])
+        assert synchint.read_state(repo.path).get('tools') is None
+
+
+class TestInitTrigger:
+    def test_init_shows_once_per_store(self, repo):
+        line = synchint.show_for_event(repo.path, 0, 'init')
+        assert line.startswith('Using AI tools on another machine too? memgit cloud signup')
+        assert synchint.show_for_event(repo.path, 0, 'init') is None
+
+    def test_init_command_prints_it(self, tmp_path, monkeypatch):
+        import memgit.cli as cli_mod
+        monkeypatch.setattr(cli_mod, '_all_targets', lambda: [])
+        monkeypatch.setattr('memgit.importer.from_claude_code', lambda *a, **k: [])
+        res = CliRunner().invoke(cli_mod.cli, ['init', str(tmp_path / 's'), '--no-setup'])
+        assert res.exit_code == 0, res.output
+        assert 'Using AI tools on another machine too?' in res.output
+
+    def test_init_respects_the_env_switch(self, tmp_path, monkeypatch):
+        import memgit.cli as cli_mod
+        monkeypatch.setenv('MEMGIT_NO_SYNC_HINT', '1')
+        monkeypatch.setattr(cli_mod, '_all_targets', lambda: [])
+        monkeypatch.setattr('memgit.importer.from_claude_code', lambda *a, **k: [])
+        res = CliRunner().invoke(cli_mod.cli, ['init', str(tmp_path / 's'), '--no-setup'])
+        assert res.exit_code == 0, res.output
+        assert 'memgit cloud signup' not in res.output
+
 
 class TestSuppression:
     def test_env_switch(self, repo, monkeypatch):

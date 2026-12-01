@@ -3,7 +3,8 @@
 Nothing here opens a connection or sends anything anywhere. Whether to show the
 line is decided from three facts the machine already has: how many memories the
 store holds, whether this store has been opened on a different machine, and
-whether the user just ran an export or a backup. Each of those is a moment when
+whether the user just ran an export or a backup, connected a second AI tool, or
+created the store (a new machine is the most common reason to run memgit init). Each of those is a moment when
 having the memory on another machine is the thing the user is already doing by
 hand, which is when an offer reads as help rather than as an advert.
 
@@ -33,7 +34,12 @@ STATE_FILE = 'sync-hint.json'
 COUNT_THRESHOLDS = (50, 250)
 
 OFFER = 'memgit cloud signup'
-TERMS = '14 days free, no card'
+#: What sync gives, said once in every offer. True of the product: memories are
+#: encrypted on the device before they leave it (memgit/cloud).
+BENEFIT = 'end-to-end encrypted'
+#: The trial rule as the API applies it (memgit-cloud PROTOCOL.md 4a): the 14 days
+#: start when a second machine or a teammate joins, and no card is asked for.
+TERMS = '14-day trial starts when a second machine or a teammate joins, no card'
 #: The opt-in email sequence, offered beside the sync line. Nothing is sent unless the
 #: user runs the command with their address.
 TIPS = 'Setup tips by email: memgit tips <your email>.'
@@ -109,19 +115,25 @@ def _plural(n: int) -> str:
     return f'{n} memory' if n == 1 else f'{n} memories'
 
 
-def _line(key: str, count: int) -> str:
-    return f'{_offer(key, count)} {TIPS}'
+def _line(key: str, count: int, tools: int = 0) -> str:
+    return f'{_offer(key, count, tools)} {TIPS}'
 
 
-def _offer(key: str, count: int) -> str:
+def _offer(key: str, count: int, tools: int = 0) -> str:
     if key == 'machine':
         return (f'This store has been opened on two machines. {OFFER} keeps '
-                f'each machine\'s memories in step on its own ({TERMS}).')
+                f'both in step on its own, {BENEFIT} ({TERMS}).')
     if key == 'export':
         return (f'To have these {_plural(count)} on your other machines without '
-                f'copying files: {OFFER} ({TERMS}).')
-    return (f'{_plural(count)} are on this machine. {OFFER} puts them on your '
-            f'other machines too ({TERMS}).')
+                f'copying files: {OFFER}, {BENEFIT} ({TERMS}).')
+    if key == 'tools':
+        return (f'memgit now serves {tools} AI tools on this machine. {OFFER} gives '
+                f'your other machines and your teammates the same memory, {BENEFIT} ({TERMS}).')
+    if key == 'init':
+        return (f'Using AI tools on another machine too? {OFFER} gives it the same '
+                f'memory, {BENEFIT} ({TERMS}).')
+    return (f'{_plural(count)} are on this machine. {OFFER} puts the same memory on '
+            f'your other machines and your teammates\', {BENEFIT} ({TERMS}).')
 
 
 def _record_machine(memgit_dir: Path, data: dict) -> bool:
@@ -156,6 +168,13 @@ def pending(memgit_dir: Path, count: int, event: Optional[str] = None
         shown = set(data.get('shown') or [])
         if event in ('export', 'backup') and 'export' not in shown:
             return 'export', _line('export', count)
+        if event == 'init':
+            return ('init', _line('init', count)) if 'init' not in shown else None
+        if event == 'tools' and 'tools' not in shown:
+            n = len(data.get('tools') or [])
+            if n >= 2:
+                return 'tools', _line('tools', count, n)
+            return None
         if moved and 'machine' not in shown:
             return 'machine', _line('machine', count)
         for n in sorted(COUNT_THRESHOLDS, reverse=True):
@@ -182,6 +201,21 @@ def mark_shown(memgit_dir: Path, key: str) -> None:
         write_state(memgit_dir, data)
     except Exception:
         pass
+
+
+def record_tools(memgit_dir: Path, labels) -> int:
+    """Remember which AI tools memgit has been connected to from this store's
+    machine; returns how many are known. Labels only, never paths. Never raises."""
+    try:
+        memgit_dir = Path(memgit_dir)
+        data = read_state(memgit_dir)
+        known = set(data.get('tools') or [])
+        known.update(str(x) for x in labels if x)
+        data['tools'] = sorted(known)
+        write_state(memgit_dir, data)
+        return len(known)
+    except Exception:
+        return 0
 
 
 def show_for_event(memgit_dir: Path, count: int, event: str) -> Optional[str]:
