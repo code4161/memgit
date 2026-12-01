@@ -170,6 +170,7 @@ def test_cli_add_holds_instruction_shaped_text(repo, tmp_path, monkeypatch):
     'pass' + 'word = pb-ibkr-engine-password in Secret Manager.',
     'access-' + 'token: TOKEN@github.com is the placeholder in the docs.',
     'sec' + 'ret: bits/db-reader-sandbox in the vault.',
+    'ARN arn:aws:sec' + 'retsmanager:ap-south-1:' + '123456789012:sec' + 'ret:bits/hermes/db-readonly-Ab12Cd',
 ])
 def test_references_to_a_secret_are_not_refused(text):
     assert secret_guard.find_secrets({'body': text}) == []

@@ -50,13 +50,21 @@ def find_secrets(arguments: dict) -> list[str]:
                 continue
             for kind, rx in _PATTERNS:
                 for match in rx.finditer(v):
-                    if kind == 'assigned-secret' and not _looks_like_a_value(match.group('value')):
+                    if kind == 'assigned-secret' and (
+                            not _looks_like_a_value(match.group('value'))
+                            or _inside_arn(v, match.start())):
                         continue
                     entry = f'{key}: {kind}'
                     if entry not in found:
                         found.append(entry)
                     break
     return found
+
+
+def _inside_arn(text: str, start: int) -> bool:
+    """True when the match sits in an AWS resource name (arn:aws:secretsmanager:...:secret:name)."""
+    line_start = text.rfind('\n', 0, start) + 1
+    return re.search(r'arn:[^\s]*$', text[line_start:start + 1]) is not None
 
 
 def _looks_like_a_value(value: str) -> bool:

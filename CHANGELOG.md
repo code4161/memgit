@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- The credential check no longer refuses a line that names an AWS resource (arn:aws:...:secret:name); measured on a 9,933-memory store, refusals went from 1 to 0.
+
 ## [0.18.1] - 2026-12-01
 
 ### Security
