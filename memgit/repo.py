@@ -631,16 +631,20 @@ class Repository:
                 merged[slug] = winner
         return merged, sorted(conflicts)
 
-    def commit(self, message: str = None, trigger: str = 'explicit') -> Optional[str]:
+    def commit(self, message: str = None, trigger: str = 'explicit',
+               autosync: bool = True) -> Optional[str]:
         """Checkpoint the current index. Returns checkpoint SHA or None if no changes.
 
         Multi-agent safe: runs under the store lock, and if HEAD moved past the
         index's base checkpoint (another agent committed since this index was
         staged) the two states are three-way merged instead of clobbered.
+
+        autosync=False skips starting a cloud sync after the checkpoint, for a
+        caller (the remote MCP server) that pushes the store itself.
         """
         with self._lock():
             sha = self._commit_locked(message, trigger)
-        if sha:
+        if sha and autosync:
             # Outside the lock: the sync worker takes it again to read the store.
             from .cloud.auto import trigger as autosync
             autosync(self.path)
