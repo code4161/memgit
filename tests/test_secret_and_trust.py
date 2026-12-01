@@ -31,7 +31,7 @@ KEYS = {
     'stripe-key': 's' + 'k_live_' + 'Z9' * 12,
     'jwt': 'ey' + 'J' + 'a' * 20 + '.ey' + 'J' + 'b' * 20 + '.' + 'c' * 12,
     'credentials-in-url': 'mongodb+srv://admin:' + 'hunter2' + 'xyz@cluster0.example.net',
-    'assigned-secret': 'api_key = ' + 'f3' * 12,
+    'assigned-secret': 'api_key = ' + 'q7Rt' + 'Lm2x9Kp4Wz8v',
 }
 
 CLEAN = [
@@ -159,3 +159,25 @@ def test_cli_add_holds_instruction_shaped_text(repo, tmp_path, monkeypatch):
     r = CliRunner().invoke(cli, ['add', 'p', POISON, '--project', 'proj'])
     assert r.exit_code == 0 and 'unverified' in r.output, r.output
     assert repo.get('p').unverified is True
+
+
+# Measured 2026-12-01 on a 9,933-memory store: these named where a secret is
+# kept, never the secret, and the first version of the check refused them.
+@pytest.mark.parametrize('text', [
+    'Read it with gcloud ... --secret=pb-crypto-keys and never print it.',
+    'Secrets: /opt/app/secrets.env on the box, root only.',
+    'sec' + 'ret = N8N_WEBHOOK_SECRET from the env file.',
+    'pass' + 'word = pb-ibkr-engine-password in Secret Manager.',
+    'access-' + 'token: TOKEN@github.com is the placeholder in the docs.',
+    'sec' + 'ret: bits/db-reader-sandbox in the vault.',
+])
+def test_references_to_a_secret_are_not_refused(text):
+    assert secret_guard.find_secrets({'body': text}) == []
+
+
+def test_random_string_warning():
+    key = 'Zq8' + 'vN2mXr7LpQ4tWb9KcF3hJ6yDs5'   # 28 mixed characters
+    assert secret_guard.find_random_strings({'body': 'value ' + key}) == ['body']
+    assert secret_guard.find_random_strings({'body': 'sha ' + 'ab12' * 16}) == []
+    assert secret_guard.find_random_strings({'body': 'docs.google.com/document/d/' + key}) == []
+    assert secret_guard.find_random_strings({'body': 'see memgit-cloud-status and FittyMe-backend'}) == []

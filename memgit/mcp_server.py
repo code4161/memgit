@@ -1047,6 +1047,12 @@ async def handle_tool(repo: Repository, name: str, arguments: dict[str, Any], *,
             warnings.append(
                 f"project '{folded_from}' folded to '{project}' "
                 "(existing workspace label)")
+        random_fields = secret_guard.find_random_strings(arguments)
+        if random_fields:
+            warnings.append(
+                "long random-looking text in " + ", ".join(random_fields)
+                + ": if it is a key or token, forget this memory and save where "
+                "the secret is kept instead")
 
         # Governance / candidate boundary: a memory is quarantined as
         # `unverified` when the caller marks it so, OR when its text looks

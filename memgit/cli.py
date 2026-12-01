@@ -262,6 +262,12 @@ def add(slug, rule, type_code, why, when, tags, priority, body, project,
                   'credential (' + ', '.join(leaked) + '). Nothing was saved. '
                   'Save where the secret is kept, never its value.[/red]')
         sys.exit(1)
+    random_fields = secret_guard.find_random_strings(
+        {'rule': rule, 'why': why, 'when': when, 'body': body})
+    if random_fields:
+        err.print('[yellow]long random-looking text in ' + ', '.join(random_fields)
+                  + ': if it is a key or token, remove this memory and save where '
+                  'the secret is kept instead.[/yellow]')
     # Same scoping semantics as MCP save_memory: absent → this workspace,
     # --global (or explicit empty string) → deliberately global. Detection
     # failing must never silently produce a global memory — quarantine it
