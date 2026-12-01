@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [0.17.0] - 2026-12-01
 
 ### Added
 - memgit tips EMAIL asks memgit.dev for four short setup emails over ten days. It sends the address and nothing else; memgit.dev emails a confirmation link first, and every tip has a one-click unsubscribe link. MEMGIT_TIPS_URL points it elsewhere for tests.
