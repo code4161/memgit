@@ -8,6 +8,8 @@
 
 **The same memory in every session, on every machine, in every tool. Versioned, so a wrong memory is one command to undo.**
 
+[![code4161/memgit MCP server](https://glama.ai/mcp/servers/code4161/memgit/badges/score.svg)](https://glama.ai/mcp/servers/code4161/memgit)
+
 Claude Code now remembers things on its own, on one machine. Its docs are plain about the limit: auto memory is machine-local and is not shared across machines or cloud environments. memgit is the layer on top. It imports what Claude Code already keeps and adds the three things built-in memory does not do:
 
 - **Every machine.** Your laptop, your desktop and a server hold the same memory, synced end-to-end encrypted.
