@@ -2,7 +2,15 @@
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-04
+
+### Added
+- **memgit cloud login signs in through your browser.** It opens app.memgit.dev, where you sign in as usual, check that the code on the page matches the one in your terminal, and approve. The passphrase is never typed into the terminal, and the server never sees your keys: the browser seals your key to a one-time key that only this terminal holds, and the approval comes back only to this computer (127.0.0.1) with a one-time code that is useless without the terminal's PKCE verifier. A request lasts ten minutes and is used once. On a server or over ssh, memgit cloud login --no-browser prints the link and the ssh -L line that carries the approval back. memgit cloud login --email or --passphrase keep the terminal prompt. Needs memgit cloud API v16 (live since 2026-12-04).
+- **Teams across repositories: save_memory share="org".** A memory saved with share="org" is seen by default from every repository of the same organisation (the git remote's host and owner, for example github.com/acme), ranked after that repository's own memories. A frontend agent now finds the backend's API-contract change and the backend's start-of-session digest carries the frontend's, while memories saved without it stay in their repository and projects under another owner never see them. An update without share keeps the current setting. The MCP instructions tell agents to share only facts other repositories need.
+
 ### Fixed
+- **A search with no results no longer shows other repositories.** Inside a git repository, the "matches under other labels" fallback now lists only the same repository under another label. It used to show a teammate's frontend rules and a personal project to a backend agent (measured with two developers on separate machines, 2026-12-04).
+- **memgit cloud link says when a store holds several projects,** since every one of them goes to the team.
 - The credential check no longer refuses a line that names an AWS resource (arn:aws:...:secret:name); measured on a 9,933-memory store, refusals went from 1 to 0.
 
 ## [0.18.1] - 2026-12-01
