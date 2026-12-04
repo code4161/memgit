@@ -590,9 +590,16 @@ def link(target):
     labels = sorted({m.project for m in repo.list() if m.project and m.project != UNKNOWN_PROJECT})
     if len(labels) > 1:
         shown = ', '.join(labels[:5]) + (f' and {len(labels) - 5} more' if len(labels) > 5 else '')
-        console.print(f'[yellow]![/yellow] this store holds {len(labels)} projects ({shown}); '
-                      f'everyone in {team_name} receives all of them. Keep personal work in a '
-                      'separate store if it should stay yours.')
+        others = max(0, len(detail.get('members') or []) - 1)
+        if others:
+            console.print(f'[yellow]![/yellow] this store holds {len(labels)} projects ({shown}); '
+                          f'all of them go to {team_name}, and its {others} other '
+                          f'member{"s" if others != 1 else ""} receive every one. Keep personal '
+                          'work in a separate store if it should stay yours.')
+        else:
+            console.print(f'[dim]this store holds {len(labels)} projects ({shown}); all of them '
+                          f'sync to {team_name}, where you are the only member, end-to-end '
+                          f'encrypted. Anyone you invite to {team_name} later receives them all.[/dim]')
 
 
 def _report(res, direction):
