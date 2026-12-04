@@ -35,5 +35,11 @@
         }
       ]
     }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://api.memgit.dev/mcp"
+    }
   ]
 }
