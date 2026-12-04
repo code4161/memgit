@@ -1579,12 +1579,16 @@ class Repository:
     def memories_dir(self) -> Path:
         return self.path.parent / 'memories'
 
-    def write_flat(self):
+    def write_flat(self, previous: dict | None = None):
         """Write every indexed memory as a readable .toon file under memories/.
 
         This is the git sync surface — users can `git push` this directory to
         share memories across machines and teammates. Each file is human-readable
         and diffable with standard git tools.
+
+        previous: the index the files were last written from. When given, only
+        memories whose object changed are rewritten: a cloud pull of one memory
+        into a 10,000-memory store spent 11 s rewriting all of them (2026-12-04).
         """
         from .toon import serialize_mnemonic
         mdir = self.memories_dir
@@ -1592,6 +1596,20 @@ class Repository:
 
         index = self.get_index()
         current_slugs: set[str] = set()
+
+        if previous is not None:
+            for slug, sha in index.items():
+                current_slugs.add(slug)
+                if previous.get(slug) == sha and (mdir / f'{slug}.toon').exists():
+                    continue
+                try:
+                    m = self.store.read_mnemonic(sha)
+                    (mdir / f'{slug}.toon').write_text(serialize_mnemonic(m) + '\n')
+                except Exception:
+                    pass
+            for slug in set(previous) - current_slugs:
+                (mdir / f'{slug}.toon').unlink(missing_ok=True)
+            return
 
         for slug, sha in index.items():
             try:

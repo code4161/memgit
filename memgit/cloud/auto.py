@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -25,7 +26,14 @@ from pathlib import Path
 # Set in the worker's environment so the commits a pull merge makes cannot
 # start another worker. Users can also set it to pause autosync for one shell.
 DISABLE_ENV = 'MEMGIT_NO_AUTOSYNC'
+# A running worker rewrites its lock every HEARTBEAT_SECS. A lock is stale when its
+# process is gone, or when it has not been touched for STALE_LOCK_SECS (a hung
+# worker). Before 0.20 staleness was the lock's age alone, so a first upload that
+# ran past ten minutes had a second worker started beside it (measured 2026-12-04).
 STALE_LOCK_SECS = 600
+HEARTBEAT_SECS = 30
+# Kept in autosync-last.json and the log: one line, never the server's whole reply.
+MAX_ERROR_CHARS = 400
 
 # When a read should fetch. A commit always syncs; a read (search, recall, an
 # MCP lookup) starts a background sync only when the last one is older than
@@ -75,17 +83,58 @@ def enabled(memgit_dir: Path) -> bool:
     return status(memgit_dir)['enabled']
 
 
-def trigger(memgit_dir: Path) -> bool:
+def _pid_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def lock_held(lock: Path) -> bool:
+    """A live worker holds this lock: its process exists and it has beaten recently."""
+    try:
+        age = time.time() - lock.stat().st_mtime
+        pid = int(lock.read_text().strip() or 0)
+    except (OSError, ValueError):
+        return False
+    if age >= STALE_LOCK_SECS:
+        return False
+    return pid <= 0 or _pid_alive(pid)
+
+
+def backing_off(memgit_dir: Path) -> bool:
+    """The last run failed less than FAILURE_BACKOFF_SECS ago.
+
+    Commits wait too, not only reads: every save used to start a fresh attempt at a
+    push the server had just refused, each one re-reading the store.
+    """
+    last = _read_json(_cloud_dir(memgit_dir) / 'autosync-last.json')
+    if last.get('ok') is not False:
+        return False
+    age = _age_secs(last)
+    return age is not None and age < FAILURE_BACKOFF_SECS
+
+
+def trigger(memgit_dir: Path, force: bool = False) -> bool:
     """Start a background sync if autosync is on. Never raises, never blocks."""
     try:
         if not enabled(memgit_dir):
             return False
         d = _cloud_dir(memgit_dir)
         lock = d / 'autosync.lock'
-        if lock.exists() and time.time() - lock.stat().st_mtime < STALE_LOCK_SECS:
+        if lock_held(lock):
             # A worker is running; it re-checks this flag before it exits.
             (d / 'autosync.dirty').touch()
             return True
+        if not force and backing_off(memgit_dir):
+            # Leave a mark so the next run after the backoff knows work is waiting.
+            (d / 'autosync.dirty').touch()
+            return False
         env = dict(os.environ, **{DISABLE_ENV: '1', 'MEMGIT_STORE': str(Path(memgit_dir).parent)})
         log = open(d / 'autosync.log', 'ab')
         subprocess.Popen(
@@ -191,9 +240,21 @@ def sync_once(memgit_dir: Path) -> dict:
                        for t in api.my_teams() if t['team']['id'] == team_id)
         thread = repo.current_thread()
         out['thread'] = thread
+        progress_path = _cloud_dir(memgit_dir) / 'autosync-progress.json'
+
+        def progress(**kw):
+            kw['at'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
+            try:
+                tmp = progress_path.with_suffix('.tmp')
+                tmp.write_text(json.dumps(kw))
+                tmp.replace(progress_path)
+            except OSError:
+                pass
+
         for attempt in range(3):
             try:
-                pulled, pushed = SyncEngine(repo, api, cstate, key, repo_id).sync(thread)
+                pulled, pushed = SyncEngine(repo, api, cstate, key, repo_id,
+                                            progress=progress).sync(thread)
                 break
             except RefConflict:
                 # Another machine pushed between our pull and push; pull again.
@@ -205,15 +266,28 @@ def sync_once(memgit_dir: Path) -> dict:
     except CloudError as e:
         # A lapsed plan answers 402: on push at once, on pull after the grace days. Record it so
         # `memgit cloud auto status` can say why memories stopped going out.
-        out.update(ok=False, error=str(e))
+        out.update(ok=False, error=_short(e))
     except StopIteration:
         out.update(ok=False, error='this account is no longer a member of the linked team')
     except Exception as e:
         # Offline, DNS, a key that no longer opens the team key. An unrecorded
         # failure leaves the last success on show and reads keep retrying.
-        out.update(ok=False, error=f'{type(e).__name__}: {e}')
+        out.update(ok=False, error=_short(f'{type(e).__name__}: {e}'))
     (_cloud_dir(memgit_dir) / 'autosync-last.json').write_text(json.dumps(out))
     return out
+
+
+def _short(e) -> str:
+    text = str(e)
+    return text if len(text) <= MAX_ERROR_CHARS else text[:MAX_ERROR_CHARS] + '…'
+
+
+def _heartbeat(lock: Path, stop: threading.Event) -> None:
+    while not stop.wait(HEARTBEAT_SECS):
+        try:
+            os.utime(lock)
+        except OSError:
+            return
 
 
 def _worker(memgit_dir: Path) -> None:
@@ -222,21 +296,36 @@ def _worker(memgit_dir: Path) -> None:
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
-        if time.time() - lock.stat().st_mtime < STALE_LOCK_SECS:
+        if lock_held(lock):
             (d / 'autosync.dirty').touch()
             return
         lock.unlink(missing_ok=True)
-        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        try:
+            fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:  # another worker took it in between
+            (d / 'autosync.dirty').touch()
+            return
     os.write(fd, str(os.getpid()).encode())
     os.close(fd)
+    stop = threading.Event()
+    threading.Thread(target=_heartbeat, args=(lock, stop), daemon=True).start()
     try:
         for _ in range(5):
             (d / 'autosync.dirty').unlink(missing_ok=True)
-            print(json.dumps(sync_once(memgit_dir)), flush=True)
+            out = sync_once(memgit_dir)
+            print(json.dumps(out), flush=True)
+            if not out.get('ok'):
+                break  # a failed run waits out the backoff instead of going round again
             if not (d / 'autosync.dirty').exists():
                 break
     finally:
-        lock.unlink(missing_ok=True)
+        stop.set()
+        # Remove the lock only while it is still ours.
+        try:
+            if lock.read_text().strip() == str(os.getpid()):
+                lock.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def export_digest(memgit_dir: Path, path: Path) -> None:

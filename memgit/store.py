@@ -97,12 +97,12 @@ class ObjectStore:
         ]
         return matches[0] if len(matches) == 1 else None
 
-    def _write(self, sha: str, type_name: str, toon_content: str):
+    def _write(self, sha: str, type_name: str, toon_content: str, compresslevel: int = 9):
         path = self._obj_path(sha)
         if path.exists():
             return  # content-addressed: same SHA = same content
         path.parent.mkdir(parents=True, exist_ok=True)
-        with gzip.open(path, 'wt', encoding='utf-8') as f:
+        with gzip.open(path, 'wt', encoding='utf-8', compresslevel=compresslevel) as f:
             f.write(f'{type_name}\n{toon_content}')
 
     def _read(self, sha: str) -> tuple[str, str]:

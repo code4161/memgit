@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-04
+
+### Fixed
+- **memgit cloud syncs large stores.** A store keeps a full list of its memories at every checkpoint, and on a store of 10,163 memories each list was 1.2 MB, over the server's 256 KB object limit, so the first push was refused and nothing reached the cloud. Sync now sends each checkpoint as the lines that changed, compresses every object before encrypting it, and splits anything still over the limit into parts. On that store the full history of 5,248 checkpoints went up as **24 MB in 92 seconds** (it was 5.6 GB, refused), a second machine pulled all of it in 127 seconds and matched the first object for object, and an everyday save goes up as 4 objects in under a second.
+- **Sync work follows what changed, not the size of the history.** Push and pull used to walk every checkpoint on each run, so on the store above every save cost minutes of processor time. A sync with nothing to send now takes 0.4 seconds there.
+- **Network failures are retried.** Reads and uploads retry dropped connections, timeouts, 429 and 5xx answers with exponential backoff and jitter, and wait as long as the server's Retry-After asks. Before, one dropped connection ended the sync. Uploads are sent in requests of at most 100 objects and 4 MB. Signup, team and invite calls are not repeated once they reach the server.
+- **Autosync runs one worker at a time.** A running worker keeps its lock fresh, and a lock whose process has gone is taken over at once. Before, a first upload that ran past ten minutes had a second worker started beside it.
+- **A failing autosync waits before trying again.** After a failed run, saves wait 15 minutes instead of each starting a new attempt; memgit cloud sync still runs at once.
+- **Errors stay short.** An error from the server is cut to 400 characters. A refused upload used to put the whole rejected object, 1.6 MB, into autosync.log.
+- **Memories written by older versions pull cleanly.** A pulled memory is checked against the hash of its stored text. Nine memories in the store above, written by an older serializer, failed the old check on every pull.
+- **A pull rewrites only the memory files that changed** in the store's memories folder, not all of them.
+
+### Added
+- **memgit cloud verify** checks that the server holds every object of this store's history and that its head matches. It only reads.
+- **memgit cloud format** shows how the linked cloud repo stores objects. A new repo uses format 2, which memgit 0.20.0 and later read. A repo created by an older version stays in format 1, so its other machines keep working; move it with memgit cloud format 2 once every machine runs 0.20.0. A format 1 repo that meets an object over the limit says so and names that command.
+- memgit cloud auto status shows how far a running sync has got.
+
 ## [0.19.0] - 2026-12-04
 
 ### Added

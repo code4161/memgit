@@ -168,7 +168,11 @@ def _linked(repo, cstate, api):
         _fail('this store is not linked — run: memgit cloud link <team>/<repo>')
     team_id, repo_id = link
     key = _team_key(cstate, api, team_id)
-    return SyncEngine(repo, api, cstate, key, repo_id)
+
+    def progress(phase, done, total, objects=0, **_):
+        if total > 200:  # only a long run says how far it has got
+            console.print(f'[dim]  {phase}: {done:,}/{total:,} checkpoints, {objects:,} objects[/dim]')
+    return SyncEngine(repo, api, cstate, key, repo_id, progress=progress)
 
 
 def _run(engine_call, label: str):
@@ -699,7 +703,7 @@ def auto(mode):
         console.print('[green]✓[/green] autosync on: every save is pushed in the background, '
                       'and each session start pulls other machines\' memories')
         if mode == 'on':
-            autosync.trigger(repo.path)
+            autosync.trigger(repo.path, force=True)
     else:
         console.print('[yellow]·[/yellow] autosync off: ' + '; '.join(st['reasons']))
     last = st['last']
@@ -709,6 +713,50 @@ def auto(mode):
                           f'@ {last.get("head", "")}[/dim]')
         else:
             console.print(f'  [red]last run {last.get("at", "?")} failed:[/red] {last.get("error")}')
+    prog = autosync._read_json(autosync._cloud_dir(repo.path) / 'autosync-progress.json')
+    if prog and autosync.lock_held(autosync._cloud_dir(repo.path) / 'autosync.lock'):
+        console.print(f'  [dim]running: {prog.get("phase")} {prog.get("done")}/{prog.get("total")} '
+                      f'checkpoints, {prog.get("objects", 0)} objects (as of {prog.get("at")})[/dim]')
+
+
+@cloud.command('format')
+@click.argument('version', type=click.Choice(['1', '2']), required=False)
+def cloud_format(version):
+    """Show or set how the linked cloud repo stores objects.
+
+    Format 2 (0.20.0 and later) sends memories compressed and each checkpoint as the
+    lines that changed, so a large store fits the server's caps. Format 1 is what
+    older versions read. A new repo starts in format 2. Move an existing repo to 2
+    only once every machine that syncs it runs memgit 0.20.0 or later.
+    """
+    repo, cstate, api = _ctx()
+    engine = _linked(repo, cstate, api)
+    if version:
+        _run(lambda: engine.set_format(int(version)), 'format')
+    fmt = _run(lambda: engine.remote_format(), 'format')
+    console.print(f'[green]✓[/green] cloud repo format {fmt}'
+                  + (' (readable by memgit 0.20.0 and later)' if fmt == 2 else ' (readable by every version)'))
+
+
+@cloud.command('verify')
+@click.option('--thread', default=None, help='thread to check (default: current)')
+def cloud_verify(thread):
+    """Check the server holds this store's whole history. Reads only."""
+    repo, cstate, api = _ctx()
+    engine = _linked(repo, cstate, api)
+    th = thread or repo.current_thread()
+    res = _run(lambda: engine.verify(th), 'verify')
+    if res['ok']:
+        console.print(f'[green]✓[/green] {th}: the server holds all {res["objects"]:,} objects of '
+                      f'{res["checkpoints"]:,} checkpoints, head {res["head"][:8]}')
+        return
+    if res['head'] != res['remote_head']:
+        console.print(f'[red]✗[/red] {th}: local head {(res["head"] or "none")[:8]}, '
+                      f'server head {(res["remote_head"] or "none")[:8]} — run: memgit cloud sync')
+    if res['missing']:
+        console.print(f'[red]✗[/red] {th}: the server lacks {len(res["missing"]):,} of '
+                      f'{res["objects"]:,} objects — run: memgit cloud sync')
+    sys.exit(1)
 
 
 @cloud.command()

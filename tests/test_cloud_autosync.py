@@ -91,7 +91,8 @@ def test_a_save_during_a_run_marks_it_dirty_instead_of_spawning(tmp_path, monkey
     spawn = _Spawn()
     monkeypatch.setattr(auto.subprocess, "Popen", spawn)
     monkeypatch.delenv(auto.DISABLE_ENV, raising=False)
-    (repo.path / "cloud" / "autosync.lock").write_text("123")
+    import os
+    (repo.path / "cloud" / "autosync.lock").write_text(str(os.getpid()))  # a live process
     assert auto.trigger(repo.path) is True
     assert spawn.calls == []
     assert (repo.path / "cloud" / "autosync.dirty").exists()

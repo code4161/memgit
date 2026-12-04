@@ -5,12 +5,40 @@ Raises CloudError with a human-readable message on any API failure; callers
 """
 from __future__ import annotations
 
+import random
 import time
 
 import httpx
 
 DEFAULT_API_URL = 'https://api.memgit.dev'
 DEVICE_HEADER = 'X-Memgit-Device'
+
+# Retries for calls that are safe to repeat (reads, content-addressed uploads, a
+# compare-and-set ref write). Exponential backoff with full jitter, Retry-After
+# honoured, as cloud SDKs do (AWS "exponential backoff and jitter", Google
+# "truncated exponential backoff"). Before 0.20 one dropped connection or a 503
+# ended the whole sync.
+RETRY_ATTEMPTS = 6
+RETRY_BASE_SECS = 0.5
+RETRY_MAX_SECS = 30.0
+RETRY_STATUS = {408, 429, 500, 502, 503, 504}
+TIMEOUT = httpx.Timeout(connect=10.0, read=120.0, write=120.0, pool=10.0)
+# Error text shown to the user and written to autosync logs is kept short: a 422
+# used to echo the whole rejected object, 1.6 MB of ciphertext in one log line.
+MAX_ERROR_CHARS = 400
+
+
+def _short(text) -> str:
+    text = str(text)
+    return text if len(text) <= MAX_ERROR_CHARS else text[:MAX_ERROR_CHARS] + '…'
+
+
+def _strip_inputs(detail):
+    """FastAPI validation errors carry the offending input; drop it."""
+    if isinstance(detail, list):
+        return [{k: v for k, v in d.items() if k not in ('input', 'ctx')} if isinstance(d, dict) else d
+                for d in detail]
+    return detail
 
 
 class CloudError(Exception):
@@ -21,7 +49,8 @@ class ApiClient:
     def __init__(self, api_url: str, cloud_state=None):
         self.api_url = api_url.rstrip('/')
         self._state = cloud_state  # CloudState, for token persistence on refresh
-        self._http = httpx.Client(base_url=self.api_url, timeout=30.0)
+        self._http = httpx.Client(base_url=self.api_url, timeout=TIMEOUT)
+        self._sleep = time.sleep  # tests replace it
         self.access: str | None = None
         self.refresh: str | None = None
         if cloud_state:
@@ -38,29 +67,57 @@ class ApiClient:
         # second machine connects. Without a store there is no device to name.
         return {DEVICE_HEADER: self._state.device_id()} if self._state else {}
 
+    def _backoff(self, attempt: int, retry_after: str | None = None) -> None:
+        wait = None
+        if retry_after:
+            try:
+                wait = min(float(retry_after), RETRY_MAX_SECS * 2)
+            except ValueError:
+                wait = None
+        if wait is None:
+            wait = random.uniform(0, min(RETRY_MAX_SECS, RETRY_BASE_SECS * (2 ** attempt)))
+        self._sleep(wait)
+
     def _request(self, method: str, path: str, *, json=None, params=None, auth=True,
-                 _retry=True, device=False) -> httpx.Response:
+                 _retry=True, device=False, idempotent=False) -> httpx.Response:
+        """One API call. idempotent=True retries transport failures, 408/429 and 5xx.
+
+        A call that is not idempotent (signup, create a team) retries only when the
+        connection was never made, since then the server cannot have acted on it.
+        """
         headers = self._device_headers() if device else {}
         if auth:
             if not self.access:
                 raise CloudError('not logged in — run: memgit cloud login')
             headers['Authorization'] = f'Bearer {self.access}'
-        try:
-            r = self._http.request(method, path, json=json, params=params, headers=headers)
-        except httpx.HTTPError as e:
-            raise CloudError(f'cannot reach {self.api_url}: {e}') from e
+        attempt = 0
+        while True:
+            try:
+                r = self._http.request(method, path, json=json, params=params, headers=headers)
+            except httpx.HTTPError as e:
+                safe = idempotent or isinstance(e, (httpx.ConnectError, httpx.ConnectTimeout))
+                if safe and attempt + 1 < RETRY_ATTEMPTS:
+                    self._backoff(attempt)
+                    attempt += 1
+                    continue
+                raise CloudError(f'cannot reach {self.api_url}: {_short(e)}') from e
+            if idempotent and r.status_code in RETRY_STATUS and attempt + 1 < RETRY_ATTEMPTS:
+                self._backoff(attempt, r.headers.get('Retry-After'))
+                attempt += 1
+                continue
+            break
         if r.status_code == 401 and auth and _retry and self.refresh:
             self._do_refresh()
             return self._request(method, path, json=json, params=params, auth=auth, _retry=False,
-                                 device=device)
+                                 device=device, idempotent=idempotent)
         return r
 
     def _check(self, r: httpx.Response, *allowed: int) -> dict:
         if r.status_code in (allowed or (200, 201)):
             return r.json() if r.content else {}
         try:
-            detail = r.json().get('detail', r.text)
-        except ValueError:
+            detail = _strip_inputs(r.json().get('detail', r.text))
+        except (ValueError, AttributeError):
             detail = r.text
         if r.status_code == 402 and isinstance(detail, dict):
             raise CloudError(
@@ -70,7 +127,7 @@ class ApiClient:
         if r.status_code == 429:
             retry = r.headers.get('Retry-After', '60')
             raise CloudError(f'rate limited — retry in {retry}s')
-        raise CloudError(f'API error {r.status_code}: {detail}')
+        raise CloudError(f'API error {r.status_code}: {_short(detail)}')
 
     def _adopt_saved_tokens(self) -> bool:
         """Take the tokens another process of this store has just saved.
@@ -148,7 +205,7 @@ class ApiClient:
         return body
 
     def me(self) -> dict:
-        return self._check(self._request('GET', '/v1/me'), 200)
+        return self._check(self._request('GET', '/v1/me', idempotent=True), 200)
 
     # ── teams / invites / repos ──────────────────────────────────────────────
     def create_team(self, name_enc: str, wrapped_team_key: str) -> dict:
@@ -156,10 +213,10 @@ class ApiClient:
             'name_enc': name_enc, 'wrapped_team_key': wrapped_team_key}), 201)
 
     def my_teams(self) -> list[dict]:
-        return self._check(self._request('GET', '/v1/teams'), 200)
+        return self._check(self._request('GET', '/v1/teams', idempotent=True), 200)
 
     def team_detail(self, team_id: str) -> dict:
-        return self._check(self._request('GET', f'/v1/teams/{team_id}'), 200)
+        return self._check(self._request('GET', f'/v1/teams/{team_id}', idempotent=True), 200)
 
     def create_invite(self, team_id: str, box: str, verifier: str,
                       uses: int = 10, expires_in_days: int = 14) -> dict:
@@ -181,13 +238,13 @@ class ApiClient:
 
     # ── refs / objects ───────────────────────────────────────────────────────
     def list_refs(self, repo_id: str) -> list[dict]:
-        return self._check(self._request('GET', f'/v1/repos/{repo_id}/refs'), 200)
+        return self._check(self._request('GET', f'/v1/repos/{repo_id}/refs', idempotent=True), 200)
 
     def put_ref(self, repo_id: str, ref_id: str, name_enc: str, value_enc: str,
                 expected_version: int) -> dict:
         r = self._request('PUT', f'/v1/repos/{repo_id}/refs/{ref_id}', json={
             'name_enc': name_enc, 'value_enc': value_enc,
-            'expected_version': expected_version})
+            'expected_version': expected_version}, idempotent=True)
         if r.status_code == 409:
             raise RefConflict(r.json().get('detail', {}))
         return self._check(r, 200)
@@ -196,7 +253,7 @@ class ApiClient:
         out: list[str] = []
         for i in range(0, len(ids), 500):
             r = self._request('POST', f'/v1/repos/{repo_id}/objects/missing',
-                              json={'ids': ids[i:i + 500]})
+                              json={'ids': ids[i:i + 500]}, idempotent=True)
             out.extend(self._check(r, 200)['missing'])
         return out
 
@@ -204,7 +261,7 @@ class ApiClient:
         stored = 0
         for i in range(0, len(objects), 100):
             r = self._request('POST', f'/v1/repos/{repo_id}/objects',
-                              json={'objects': objects[i:i + 100]})
+                              json={'objects': objects[i:i + 100]}, idempotent=True)
             stored += self._check(r, 201)['stored']
         return stored
 
@@ -212,7 +269,7 @@ class ApiClient:
         out: list[dict] = []
         for i in range(0, len(ids), 100):
             r = self._request('POST', f'/v1/repos/{repo_id}/objects/get',
-                              json={'ids': ids[i:i + 100]})
+                              json={'ids': ids[i:i + 100]}, idempotent=True)
             out.extend(self._check(r, 200)['objects'])
         return out
 
