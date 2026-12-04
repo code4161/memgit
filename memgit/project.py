@@ -276,6 +276,50 @@ def repo_relation(a: Optional[str], b: Optional[str]) -> int:
     return 0
 
 
+# ── Sharing with the organisation ───────────────────────────────────────────
+# A memory saved with share="org" is seen by default from every repository of the same
+# organisation: the host and owner of its REPO identity (github.com/acme). A frontend and a
+# backend repository of one company then exchange API-contract facts, while memories saved
+# without it stay inside their own repository and a personal project outside the
+# organisation never sees them (measured need, 2026-12-04:
+# memgit-two-repo-team-sees-no-cross-repo-contract-facts-and-the-empty-fallback-leaks).
+SHARE_FIELD = 'SHARE'
+SHARE_ORG = 'org'
+
+
+def org_of(repo: Optional[str]) -> Optional[str]:
+    """host/owner of a repository identity: github.com/acme/api/src -> github.com/acme."""
+    if not repo:
+        return None
+    parts = repo.split('/')
+    return '/'.join(parts[:2]) if len(parts) >= 3 else None
+
+
+def orgs_of(label: Optional[str]) -> set:
+    return {o for o in (org_of(r) for r in repos_of(label)) if o}
+
+
+def shared_with(m, project: Optional[str]) -> bool:
+    """True when memory m was shared with the organisation that `project` belongs to."""
+    extra = getattr(m, 'extra', None) or {}
+    if extra.get(SHARE_FIELD) != SHARE_ORG or not project:
+        return False
+    org = org_of(extra.get(REPO_FIELD))
+    return bool(org) and org in orgs_of(project)
+
+
+def memory_affinity(m, project: Optional[str]) -> int:
+    """project_affinity for a memory, where a memory shared with the current project's
+    organisation counts as family (1): visible by default, ranked after this repository's
+    own memories (2)."""
+    if not project:
+        return 0
+    aff = project_affinity(m.project, project) if m.project else 0
+    if aff == 0 and shared_with(m, project):
+        return 1
+    return aff
+
+
 def same_repository(a: Optional[str], b: Optional[str]) -> bool:
     """True when two labels are the same place in the same repository."""
     return repo_relation(a, b) == 2
@@ -451,4 +495,5 @@ def scope_filter(mnemonics, project: Optional[str]) -> list:
     if not project:
         return list(mnemonics)
     return [m for m in mnemonics
-            if m.project is None or same_project_family(m.project, project)]
+            if m.project is None or same_project_family(m.project, project)
+            or shared_with(m, project)]

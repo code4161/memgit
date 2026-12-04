@@ -114,7 +114,9 @@ def _stdio_tools(store, monkeypatch):
 #: sha256 of the stdio tools/list (names, descriptions, input schemas) as served
 #: by 0.17.0, before titles and annotations were added. A change here changes
 #: what every stdio host sees: update it on purpose, never to make a test pass.
-STDIO_LIST_SHA256 = 'd50e5aa403522f6319e4bc43ccbecd91ce98f0dfae26d38cc7484e82c959eae6'
+#: Updated 2026-12-04 on purpose: save_memory gained the optional share argument
+#: ("repo" | "org"), the only change to the list (tests/test_org_share.py).
+STDIO_LIST_SHA256 = 'af6eac46144578b779246526a1b1d9a0dc6064601fcb66cd523efa14f72bcac3'
 
 
 def _digest(tools):

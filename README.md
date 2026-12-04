@@ -522,6 +522,10 @@ memgit talks to nothing.
 | Cloud sync | `MEMGIT_CLOUD_API` | Overrides the memgit cloud API base URL. |
 |  | `MEMGIT_CLOUD_APP` | Overrides the memgit cloud web app base URL used in printed links. |
 |  | `MEMGIT_CLOUD_NO_CACHE` | Set to 1/true/yes to keep decrypted keys out of credentials.json; the passphrase is then re-prompted per command. |
+|  | `SSH_CONNECTION` | Read by memgit cloud login: inside an ssh session it prints the sign-in link and the ssh -L line instead of opening a browser. |
+|  | `SSH_TTY` | As SSH_CONNECTION: marks an ssh session for memgit cloud login. |
+|  | `DISPLAY` | Read by memgit cloud login on Linux: with neither DISPLAY nor WAYLAND_DISPLAY there is no browser to open, so the sign-in link is printed. |
+|  | `WAYLAND_DISPLAY` | As DISPLAY, for Wayland sessions. |
 |  | `MEMGIT_NO_AUTOSYNC` | Set to 1/true/yes to stop saves and session starts from syncing to memgit cloud in the background, for this process only. |
 |  | `MEMGIT_AUTOSYNC_MAX_AGE` | Seconds after which a read (search, recall, an MCP lookup) starts a background fetch from memgit cloud (default 300). 0 turns read-triggered fetching off; saves and session starts still sync. |
 |  | `MEMGIT_AUTOSYNC_WAIT` | Seconds a session start waits for the fetch from memgit cloud before rendering the digest (default 3). 0 never waits. |

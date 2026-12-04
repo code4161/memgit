@@ -363,24 +363,44 @@ def signup(ctx, email, no_setup, invite):
 
 
 @cloud.command()
-@click.option('--email', prompt=True)
+@click.option('--email', default=None,
+              help='Log in with email and passphrase in the terminal instead of the browser.')
+@click.option('--passphrase', 'use_passphrase', is_flag=True,
+              help='Log in with email and passphrase in the terminal instead of the browser.')
+@click.option('--no-browser', is_flag=True,
+              help='Print the sign-in link instead of opening a browser (servers, ssh sessions).')
 @click.option('--no-setup', is_flag=True, help='Only log in; do not link this store or turn autosync on.')
 @click.option('--invite', default=None, metavar='LINK',
               help="Join a team from its invite link and sync this store with the team's memory.")
 @click.pass_context
-def login(ctx, email, no_setup, invite):
-    """Log in and unlock your keys."""
+def login(ctx, email, use_passphrase, no_browser, no_setup, invite):
+    """Log in and unlock your keys.
+
+    By default this opens app.memgit.dev in your browser: sign in there, check the code
+    matches the one printed here, and approve. Your passphrase is never typed into the
+    terminal, and the server never sees your keys. On a server, use --no-browser and
+    follow the ssh line it prints. --email or --passphrase use the terminal prompt instead.
+    """
     _require_extra()
     from . import crypto
     repo, cstate, api = _ctx()
-    salt = crypto.b64u_decode(api.get_salt(email))
-    mk = crypto.master_key(_passphrase(), salt)
     from .client import CloudError
-    try:
-        body = api.login(email, crypto.auth_key(mk))
-    except CloudError as e:
-        _fail(str(e))
-    priv = crypto.secretbox_open(body['enc_private_key'], crypto.enc_key(mk))
+    if email is None and not use_passphrase:
+        from . import browser_login
+        try:
+            body, priv = browser_login.login(api, no_browser=no_browser, out=console.print)
+        except (CloudError, RuntimeError) as e:
+            _fail(str(e))
+        email = body['user']['email']
+    else:
+        email = email or click.prompt('Email')
+        salt = crypto.b64u_decode(api.get_salt(email))
+        mk = crypto.master_key(_passphrase(), salt)
+        try:
+            body = api.login(email, crypto.auth_key(mk))
+        except CloudError as e:
+            _fail(str(e))
+        priv = crypto.secretbox_open(body['enc_private_key'], crypto.enc_key(mk))
     creds = {'api_url': api.api_url, 'email': email, 'user_id': body['user']['id'],
              'access': api.access, 'refresh': api.refresh}
     if cstate.cache_keys_allowed():
@@ -564,6 +584,15 @@ def link(target):
                       team_name=team_name, repo_name=repo_name)
     console.print(f'[green]✓[/green] linked to [bold]{team_name}/{repo_name}[/bold] '
                   f'— sync once with memgit cloud sync, or leave it to memgit cloud auto on')
+    # Sync ships the whole store, not one project. Measured 2026-12-04: a developer's personal
+    # project reached every teammate after link, and only the join path had said so.
+    from ..project import UNKNOWN_PROJECT
+    labels = sorted({m.project for m in repo.list() if m.project and m.project != UNKNOWN_PROJECT})
+    if len(labels) > 1:
+        shown = ', '.join(labels[:5]) + (f' and {len(labels) - 5} more' if len(labels) > 5 else '')
+        console.print(f'[yellow]![/yellow] this store holds {len(labels)} projects ({shown}); '
+                      f'everyone in {team_name} receives all of them. Keep personal work in a '
+                      'separate store if it should stay yours.')
 
 
 def _report(res, direction):

@@ -1145,7 +1145,7 @@ class Repository:
         thread = self.current_thread()
         head = self.head_sha()
 
-        from .project import project_affinity
+        from .project import memory_affinity, project_affinity
         from .links import filter_active, entity_index
         all_mnemonics = self.list()
 
@@ -1194,9 +1194,10 @@ class Repository:
             # NEVER pulled in as filler — a new client project's first
             # session must not open with another client's content.
             exact = [m for m in by_recency
-                     if project_affinity(m.project, project) == 2]
+                     if memory_affinity(m, project) == 2]
+            # family includes memories a teammate shared with this organisation
             family = [m for m in by_recency
-                      if project_affinity(m.project, project) == 1]
+                      if memory_affinity(m, project) == 1]
             unscoped = [m for m in by_recency if not m.project]
             pool = exact + family + unscoped
             project_is_new = not (exact or family)
@@ -1211,7 +1212,7 @@ class Repository:
         if project:
             tracker_pool = [m for m in mnemonics
                             if not m.project
-                            or project_affinity(m.project, project) >= 1]
+                            or memory_affinity(m, project) >= 1]
         else:
             tracker_pool = [m for m in mnemonics if not m.project]
         trackers = [

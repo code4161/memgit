@@ -135,6 +135,18 @@ class ApiClient:
         self._set_tokens(body)
         return body
 
+    # ── browser sign-in (PROTOCOL section 9) ─────────────────────────────────
+    def cli_login_start(self, body: dict) -> dict:
+        r = self._request('POST', '/v1/cli/login', auth=False, json=body)
+        return self._check(r, 201)
+
+    def cli_login_token(self, request_id: str, code: str, verifier: str) -> dict:
+        r = self._request('POST', f'/v1/cli/login/{request_id}/token', auth=False, device=True,
+                          json={'code': code, 'code_verifier': verifier})
+        body = self._check(r, 200)
+        self._set_tokens(body)
+        return body
+
     def me(self) -> dict:
         return self._check(self._request('GET', '/v1/me'), 200)
 

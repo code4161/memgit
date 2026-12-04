@@ -47,6 +47,10 @@ _SERVER_DESCRIPTION = (
     "quarantined under '_unknown' until relabeled (`memgit doctor --relabel`). "
     "Inside a git repository the project is also identified by its remote, so the same "
     "repository cloned at another path, on another machine or by a teammate shares its memories. "
+    "When a fact matters to the team's OTHER repositories (an API contract change, a shared "
+    "convention, a cross-team decision), save it with share=\"org\": teammates' agents in every "
+    "repository of the same organisation then see it by default; everything else stays in this "
+    "repository. "
     "If a search or resume says this label holds nothing but names other labels that match, "
     "those may be this project: search them (project=<label>) rather than re-creating them. "
     "Only when the store truly has nothing for this project, bootstrap it: "
@@ -521,6 +525,19 @@ def _base_tools() -> list[Tool]:
                             "becoming global."
                         ),
                     },
+                    "share": {
+                        "type": "string",
+                        "enum": ["repo", "org"],
+                        "description": (
+                            "Who sees this memory by default. \"repo\" (the default): this "
+                            "repository only. \"org\": every repository of the same organisation "
+                            "(the git remote's host and owner, e.g. github.com/acme), so a "
+                            "teammate's agent in the frontend sees a backend API-contract change. "
+                            "Use org only for facts another repository must know: API contracts, "
+                            "shared conventions, cross-team decisions. Omit on an update to keep "
+                            "the current setting."
+                        ),
+                    },
                     "type_code": {
                         "type": "string",
                         "enum": _TYPE_ENUM,
@@ -829,7 +846,16 @@ async def handle_tool(repo: Repository, name: str, arguments: dict[str, Any], *,
             # the advice below told it to rebuild them from scratch.
             elsewhere = []
             if scope:
-                elsewhere = bm25_score(query, mnemonics, top_k=min(top_k, 5),
+                # Only what could be this same project under another label. Inside a git
+                # repository that means labels of the same repository; other repositories
+                # and personal projects never show here (2026-12-04: a backend agent was
+                # shown a teammate's CSS rule and personal blog through this fallback).
+                from .project import repo_relation, repos_of
+                pool = mnemonics
+                if repos_of(scope):
+                    pool = [m for m in mnemonics
+                            if m.project and repo_relation(m.project, scope) >= 1]
+                elsewhere = bm25_score(query, pool, top_k=min(top_k, 5),
                                        usage=read_usage(repo))
             if elsewhere:
                 labels = sorted({r.mnemonic.project or '(global)' for r in elsewhere})
@@ -1080,6 +1106,17 @@ async def handle_tool(repo: Repository, name: str, arguments: dict[str, Any], *,
             unverified=unverified,
             triggers=triggers,
         )
+        # Sharing with the organisation (project.SHARE_FIELD): explicit value wins; omitted
+        # on an update keeps what the memory had, as triggers do.
+        from .project import SHARE_FIELD, SHARE_ORG
+        share = arguments.get("share")
+        if share is None and existing is not None:
+            share = (getattr(existing, "extra", None) or {}).get(SHARE_FIELD)
+        if share not in (None, "repo", SHARE_ORG):
+            raise ValueError('save_memory refused: share must be "repo" or "org"')
+        if share == SHARE_ORG:
+            m.extra = dict(getattr(m, "extra", None) or {})
+            m.extra[SHARE_FIELD] = SHARE_ORG
 
         # Conflict/duplicate detection (multi-writer legibility): flag an
         # existing memory this one restates, unless the writer already
@@ -1114,6 +1151,16 @@ async def handle_tool(repo: Repository, name: str, arguments: dict[str, Any], *,
             trigger="mcp_save",
             autosync=commit_sync,
         )
+
+        if share == SHARE_ORG:
+            from .project import REPO_FIELD, org_of
+            org = org_of((getattr(m, "extra", None) or {}).get(REPO_FIELD))
+            if org:
+                warnings.append(f"shared with every repository under {org}")
+            else:
+                warnings.append(
+                    "share=org needs a git repository with a remote; this workspace has "
+                    "none, so the memory is visible only to this project")
 
         action = "updated" if existing else "saved"
         out: dict[str, Any] = {

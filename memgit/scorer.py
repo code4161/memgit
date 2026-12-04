@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Optional
 
-from .project import project_affinity
+from .project import memory_affinity
 
 if TYPE_CHECKING:
     from .models import Mnemonic
@@ -351,7 +351,7 @@ def score(
 
         # Project affinity boost
         if boost_project:
-            affinity = project_affinity(m.project, boost_project)
+            affinity = memory_affinity(m, boost_project)
             if affinity == 2:
                 score_val *= _PROJECT_BOOST_EXACT
             elif affinity == 1:
