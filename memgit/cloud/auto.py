@@ -34,6 +34,9 @@ STALE_LOCK_SECS = 600
 HEARTBEAT_SECS = 30
 # Kept in autosync-last.json and the log: one line, never the server's whole reply.
 MAX_ERROR_CHARS = 400
+# autosync.log is trimmed to its last LOG_KEEP_BYTES once it passes LOG_MAX_BYTES.
+LOG_MAX_BYTES = 1024 * 1024
+LOG_KEEP_BYTES = 256 * 1024
 
 # When a read should fetch. A commit always syncs; a read (search, recall, an
 # MCP lookup) starts a background sync only when the last one is older than
@@ -136,6 +139,7 @@ def trigger(memgit_dir: Path, force: bool = False) -> bool:
             (d / 'autosync.dirty').touch()
             return False
         env = dict(os.environ, **{DISABLE_ENV: '1', 'MEMGIT_STORE': str(Path(memgit_dir).parent)})
+        _trim_log(d / 'autosync.log')
         log = open(d / 'autosync.log', 'ab')
         subprocess.Popen(
             [sys.executable, '-m', 'memgit.cloud.auto', str(memgit_dir)],
@@ -275,6 +279,22 @@ def sync_once(memgit_dir: Path) -> dict:
         out.update(ok=False, error=_short(f'{type(e).__name__}: {e}'))
     (_cloud_dir(memgit_dir) / 'autosync-last.json').write_text(json.dumps(out))
     return out
+
+
+def _trim_log(path: Path) -> None:
+    """Keep the log's newest LOG_KEEP_BYTES, from a line start, once it passes LOG_MAX_BYTES."""
+    try:
+        if path.stat().st_size <= LOG_MAX_BYTES:
+            return
+        with open(path, 'rb') as f:
+            f.seek(-LOG_KEEP_BYTES, os.SEEK_END)
+            tail = f.read()
+        cut = tail.find(b'\n')
+        tmp = path.with_suffix('.tmp')
+        tmp.write_bytes(tail[cut + 1:] if cut >= 0 else b'')
+        tmp.replace(path)
+    except OSError:
+        pass
 
 
 def _short(e) -> str:

@@ -712,7 +712,8 @@ def auto(mode):
             console.print(f'  [dim]last run {last["at"]}: pull {last["pull"]}, push {last["push"]} '
                           f'@ {last.get("head", "")}[/dim]')
         else:
-            console.print(f'  [red]last run {last.get("at", "?")} failed:[/red] {last.get("error")}')
+            console.print(f'  [red]last run {last.get("at", "?")} failed:[/red] '
+                          f'{autosync._short(last.get("error"))}')
     prog = autosync._read_json(autosync._cloud_dir(repo.path) / 'autosync-progress.json')
     if prog and autosync.lock_held(autosync._cloud_dir(repo.path) / 'autosync.lock'):
         console.print(f'  [dim]running: {prog.get("phase")} {prog.get("done")}/{prog.get("total")} '

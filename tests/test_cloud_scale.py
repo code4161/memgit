@@ -478,3 +478,12 @@ def test_a_pull_rewrites_only_the_memory_files_that_changed(tmp_path, monkeypatc
     assert untouched.stat().st_mtime == pytest.approx(old, abs=1)
     assert "changed" in (mdir / "memory-number-0001-with-a-long-enough-slug.toon").read_text()
     assert not (mdir / "will-go.toon").exists()
+
+
+def test_the_autosync_log_is_kept_small(tmp_path, monkeypatch):
+    log = tmp_path / "autosync.log"
+    log.write_bytes(b"x" * (auto.LOG_MAX_BYTES + 10) + b"\n" + b'{"ok": true}\n')
+    auto._trim_log(log)
+    assert log.stat().st_size <= auto.LOG_KEEP_BYTES
+    assert log.read_bytes().endswith(b'{"ok": true}\n')
+    assert auto._short("y" * 5000).endswith("…") and len(auto._short("y" * 5000)) <= 401

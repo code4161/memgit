@@ -10,7 +10,7 @@
 - **Network failures are retried.** Reads and uploads retry dropped connections, timeouts, 429 and 5xx answers with exponential backoff and jitter, and wait as long as the server's Retry-After asks. Before, one dropped connection ended the sync. Uploads are sent in requests of at most 100 objects and 4 MB. Signup, team and invite calls are not repeated once they reach the server.
 - **Autosync runs one worker at a time.** A running worker keeps its lock fresh, and a lock whose process has gone is taken over at once. Before, a first upload that ran past ten minutes had a second worker started beside it.
 - **A failing autosync waits before trying again.** After a failed run, saves wait 15 minutes instead of each starting a new attempt; memgit cloud sync still runs at once.
-- **Errors stay short.** An error from the server is cut to 400 characters. A refused upload used to put the whole rejected object, 1.6 MB, into autosync.log.
+- **Errors stay short.** An error from the server is cut to 400 characters, where it is logged and where memgit cloud auto status shows it. A refused upload used to put the whole rejected object, 1.6 MB, into autosync.log, which now keeps its newest 256 KB once it passes 1 MB.
 - **Memories written by older versions pull cleanly.** A pulled memory is checked against the hash of its stored text. Nine memories in the store above, written by an older serializer, failed the old check on every pull.
 - **A pull rewrites only the memory files that changed** in the store's memories folder, not all of them.
 
