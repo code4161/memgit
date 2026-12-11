@@ -66,6 +66,12 @@ over stdio, 2026-12-11:
 Against live api.memgit.dev, which does not have the endpoint yet: the new client got 404, parked
 in 0.33 s and left the 300 s rule in place.
 
+After the roll to API v21 and the memgit 0.21.0 release (2026-12-11, live api.memgit.dev, the same two
+stores): live_watch_test.py, an open dev A session found each of 5 dev B saves on its first search
+after them in 2.1, 1.7, 1.6, 1.7 and 1.8 s, measured from B's save call, so B's own background push
+is inside each figure. devab_test.py run 499D85: 7 of 7, including the open-session check that
+measured 301 s on v20.
+
 Tests: memgit-cloud API suite 97 (10 new in tests/test_watch.py); memgit core 887 (18 new in
 tests/test_cloud_watch.py). The wake test fails with the notify removed, and the settle test
 fails with the settle step removed.
