@@ -1,0 +1,50 @@
+name: Publish to VS Code Marketplace
+
+# Marketplace Trusted Publishing: GitHub proves this workflow's identity with a
+# short-lived OIDC token, exchanged for a Marketplace session of at most 15 minutes,
+# so no personal access token is stored. The publisher code416-memgit carries a
+# Trusted Publishing policy naming this repository and this workflow file.
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: vscode-extension
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install
+        run: npm ci
+
+      - name: Package
+        run: npx -y @vscode/vsce@4.1.1 package --out "$RUNNER_TEMP/memgit.vsix"
+
+      # The same scan the release checklist runs by hand: the 2026-09 attack hid an
+      # obfuscated dropper in this extension's source.
+      - name: Scan the package
+        run: |
+          mkdir "$RUNNER_TEMP/vsix" && unzip -q "$RUNNER_TEMP/memgit.vsix" -d "$RUNNER_TEMP/vsix"
+          if grep -rlE '_0x[0-9a-f]{6}|catbox\.moe|atob\(process\.env|config\.bat|AUTH_API_KEY' "$RUNNER_TEMP/vsix"; then
+            echo "payload marker found" >&2; exit 1
+          fi
+          if find "$RUNNER_TEMP/vsix" -type f -exec awk 'length > 20000 { found = 1 } END { exit !found }' {} \; -print | grep -q .; then
+            echo "a line over 20,000 characters" >&2; exit 1
+          fi
+          ls -l "$RUNNER_TEMP/memgit.vsix"
+
+      - name: Publish
+        run: npx -y @vscode/vsce@4.1.1 publish --oidc --packagePath "$RUNNER_TEMP/memgit.vsix"
