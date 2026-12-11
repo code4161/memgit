@@ -243,6 +243,15 @@ class ApiClient:
     def list_refs(self, repo_id: str) -> list[dict]:
         return self._check(self._request('GET', f'/v1/repos/{repo_id}/refs', idempotent=True), 200)
 
+    def watch_ref(self, repo_id: str, ref_id: str, version: int, wait: float) -> httpx.Response:
+        """Held by the server until the ref's version differs from `version` or `wait` passes.
+
+        Returns the raw response: the watcher decides what a 404 (an older server),
+        a 429 or a 5xx means, and it paces its own retries, so nothing retries here.
+        """
+        return self._request('GET', f'/v1/repos/{repo_id}/refs/{ref_id}/watch',
+                             params={'version': int(version), 'wait': wait})
+
     def put_ref(self, repo_id: str, ref_id: str, name_enc: str, value_enc: str,
                 expected_version: int) -> dict:
         r = self._request('PUT', f'/v1/repos/{repo_id}/refs/{ref_id}', json={

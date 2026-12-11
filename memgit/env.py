@@ -72,6 +72,9 @@ KNOWN_ENV_VARS: dict[str, str] = {
         'Set to 1/true/yes to stop saves and session starts from syncing to '
         'memgit cloud in the background, for this process only.'
     ),
+    'MEMGIT_WATCH': (
+        "While an MCP session is active, memgit holds one change notification per store with memgit cloud, so a teammate's save is pulled within seconds instead of at the next five-minute fetch. It stops after 15 minutes without a tool call. Set to 0/false/no/off to turn it off; reads then fetch every MEMGIT_AUTOSYNC_MAX_AGE seconds as before."
+    ),
     'MEMGIT_AUTOSYNC_MAX_AGE': (
         'Seconds after which a read (search, recall, an MCP lookup) starts a '
         'background fetch from memgit cloud (default 300). 0 turns '

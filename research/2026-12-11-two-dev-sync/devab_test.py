@@ -69,11 +69,21 @@ def last_sync(dev):
 
 
 async def wait_push(dev, since, timeout=60):
+    """A push recorded in the sync log at or after `since` (a later no-op run can
+    overwrite autosync-last.json, so the log is the record)."""
+    log = os.path.join(DEV[dev]["store"], ".memgit", "cloud", "autosync.log")
     t = time.time()
     while time.time() - t < timeout:
-        last = last_sync(dev)
-        if last.get("ok") and last.get("finished", last.get("at", 0)) and _ts(last) >= int(since) and last.get("push") not in (None, "up-to-date"):
-            return last, time.time() - t
+        try:
+            for line in open(log):
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if rec.get("ok") and rec.get("push") in ("pushed", "created") and _ts(rec) >= int(since):
+                    return rec, time.time() - t
+        except OSError:
+            pass
         await asyncio.sleep(0.5)
     return last_sync(dev), None
 

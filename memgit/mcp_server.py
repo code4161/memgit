@@ -199,6 +199,11 @@ _last_activity = time.monotonic()
 _original_ppid = None
 
 
+def _activity() -> float:
+    """When this server last served a tool call (time.monotonic)."""
+    return _last_activity
+
+
 def note_activity() -> None:
     """Mark the server as in use. Called on every tool invocation."""
     global _last_activity
@@ -1388,14 +1393,25 @@ def sync_before_read(repo: Repository, name: str) -> Repository:
     agents do, used to read a store that had not pulled (measured 2026-12-11: a
     teammate's org fact saved two minutes earlier was missed). A later read waits
     the same way once a sync is due. A save syncs through its own commit.
+
+    Between those, the store's watcher (cloud.watch) holds a change notification
+    while the session is active; when it reports the remote moved, the next read
+    waits for that pull the same bounded way (measured 2026-12-11: without it an
+    open session saw a teammate's save only after 301 s).
     """
+    try:
+        from .cloud import watch as _watch
+        _watch.ensure_running(repo.path, _activity)
+    except Exception:
+        _watch = None
     if name == "save_memory":
         return repo
     try:
         from .cloud import auto as _auto
         if not _auto.enabled(repo.path):
             return repo
-        if name == "resume_session" or not _SESSION["fetched"] or _auto.due(repo.path):
+        if (name == "resume_session" or not _SESSION["fetched"] or _auto.due(repo.path)
+                or (_watch is not None and _watch.pending(repo.path))):
             _SESSION["fetched"] = True
             _auto.fetch_for_session(repo.path)
             return _load_repo(repo.path.parent) or repo

@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Fixed
+- **An open session hears a teammate's save in seconds.** A session pulled on its first read and on every save, and in between only once the last sync was five minutes old, so a fact a teammate saved mid-session reached an open session up to five minutes late (measured: 301 seconds). While a session is active, memgit now holds one change notification per store with memgit cloud; when the team's memory moves, it pulls in the background and the next read waits briefly for that pull. Measured against a local server, an open session found each of five saves on its first search after them (0.5 seconds), and a quiet session made two requests in 110 seconds. The notification carries only a version number, so memories still arrive only through the encrypted pull. It stops after 15 minutes without a tool call, runs once per store however many editors are open, backs off with jitter on errors, and falls back to the five-minute rule on a server without it. `MEMGIT_WATCH=0` turns it off.
+
 ## [0.20.0] - 2026-12-04
 
 ### Fixed

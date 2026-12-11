@@ -527,6 +527,7 @@ memgit talks to nothing.
 |  | `DISPLAY` | Read by memgit cloud login on Linux: with neither DISPLAY nor WAYLAND_DISPLAY there is no browser to open, so the sign-in link is printed. |
 |  | `WAYLAND_DISPLAY` | As DISPLAY, for Wayland sessions. |
 |  | `MEMGIT_NO_AUTOSYNC` | Set to 1/true/yes to stop saves and session starts from syncing to memgit cloud in the background, for this process only. |
+|  | `MEMGIT_WATCH` | While an MCP session is active, memgit holds one change notification per store with memgit cloud, so a teammate's save is pulled within seconds instead of at the next five-minute fetch. It stops after 15 minutes without a tool call. Set to 0/false/no/off to turn it off; reads then fetch every MEMGIT_AUTOSYNC_MAX_AGE seconds as before. |
 |  | `MEMGIT_AUTOSYNC_MAX_AGE` | Seconds after which a read (search, recall, an MCP lookup) starts a background fetch from memgit cloud (default 300). 0 turns read-triggered fetching off; saves and session starts still sync. |
 |  | `MEMGIT_AUTOSYNC_WAIT` | Seconds a session start waits for the fetch from memgit cloud before rendering the digest (default 3). 0 never waits. |
 |  | `MEMGIT_TIPS_URL` | Where memgit tips posts the address (default https://memgit.dev/api/tips). For tests and self-hosted copies of the site. |

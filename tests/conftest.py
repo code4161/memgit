@@ -16,6 +16,9 @@ def _isolated_store(tmp_path, monkeypatch):
     monkeypatch.setenv('MEMGIT_STORE', str(tmp_path / 'isolated-store'))
     monkeypatch.delenv('MEMGIT_PROJECT', raising=False)
     monkeypatch.delenv('CLAUDE_PROJECT_DIR', raising=False)
+    # The change watcher opens a held request to the cloud; tests that want it
+    # turn it back on and fake the API.
+    monkeypatch.setenv('MEMGIT_WATCH', '0')
     # Repository identities are remembered per process (project.py); a label
     # learned by one test must never join labels in another.
     from memgit import project
