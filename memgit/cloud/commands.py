@@ -175,6 +175,21 @@ def _linked(repo, cstate, api):
     return SyncEngine(repo, api, cstate, key, repo_id, progress=progress)
 
 
+def _sync_retrying(engine, th, tries: int = 3):
+    """Pull then push; when another writer advanced the remote between the two,
+    pull again. The background sync of this very store's last save is the usual
+    other writer, and telling the user to run the command they just ran helped no
+    one (measured 2026-12-11)."""
+    from .client import RefConflict
+    for i in range(tries):
+        try:
+            return engine.sync(th)
+        except RefConflict:
+            if i == tries - 1:
+                raise
+            time.sleep(0.5 * (i + 1))
+
+
 def _run(engine_call, label: str):
     from .client import CloudError, RefConflict
     try:
@@ -690,7 +705,7 @@ def cloud_sync(thread, allow_uncommitted):
     # reach for, and finding out after a merge that half of it was a no-op is
     # worse than being told up front which memories are not committed yet.
     _guard_uncommitted(repo, th, allow_uncommitted)
-    pulled, pushed = _run(lambda: engine.sync(th), 'sync')
+    pulled, pushed = _run(lambda: _sync_retrying(engine, th), 'sync')
     _report(pulled, f'pull {th}')
     _report(pushed, f'push {th}')
 

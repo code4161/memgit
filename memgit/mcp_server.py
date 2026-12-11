@@ -1376,6 +1376,34 @@ async def handle_tool(repo: Repository, name: str, arguments: dict[str, Any], *,
         raise ValueError(f"Unknown tool: {name}")
 
 
+#: Whether this server process has fetched other machines' memories yet.
+_SESSION = {"fetched": False}
+
+
+def sync_before_read(repo: Repository, name: str) -> Repository:
+    """Bring other machines' memories in before a read answers. Never raises.
+
+    The first read of a session waits a bounded moment for a fetch, whatever the
+    tool: a host that opens with search_memories, as Cursor, Codex and claude -p
+    agents do, used to read a store that had not pulled (measured 2026-12-11: a
+    teammate's org fact saved two minutes earlier was missed). A later read waits
+    the same way once a sync is due. A save syncs through its own commit.
+    """
+    if name == "save_memory":
+        return repo
+    try:
+        from .cloud import auto as _auto
+        if not _auto.enabled(repo.path):
+            return repo
+        if name == "resume_session" or not _SESSION["fetched"] or _auto.due(repo.path):
+            _SESSION["fetched"] = True
+            _auto.fetch_for_session(repo.path)
+            return _load_repo(repo.path.parent) or repo
+    except Exception:
+        pass
+    return repo
+
+
 def run_server(store_path: Path | None = None) -> None:
     """Run the MCP server on stdio."""
     global _startup_project, _original_ppid
@@ -1417,18 +1445,7 @@ def run_server(store_path: Path | None = None) -> None:
                       "and pass that directory as `memgit serve --store <dir>`."),
             )]
 
-        # Memories saved on other machines arrive here. A session start waits a
-        # bounded moment for the fetch; any other read starts one in the
-        # background when the last sync is old. A save syncs through its commit.
-        try:
-            from .cloud import auto as _auto
-            if name == "resume_session":
-                _auto.fetch_for_session(repo.path)
-                repo = _load_repo(repo.path.parent) or repo
-            elif name != "save_memory":
-                _auto.trigger_if_stale(repo.path)
-        except Exception:
-            pass
+        repo = sync_before_read(repo, name)
 
         return await handle_tool(repo, name, arguments)
 
