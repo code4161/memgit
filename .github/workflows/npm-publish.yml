@@ -1,8 +1,8 @@
 name: Publish to npm
 
 # Trusted publishing: GitHub proves this workflow's identity to npm with a short-lived
-# OIDC token, so no long-lived npm token is stored here. NPM_TOKEN stays as a fallback
-# until npmjs.com lists this workflow as memgit-mcp's trusted publisher.
+# OIDC token, so no npm token is stored. npmjs.com lists this workflow as memgit-mcp's
+# trusted publisher.
 on:
   push:
     tags:
@@ -31,5 +31,3 @@ jobs:
       - name: Publish memgit-mcp
         run: npm publish --access public
         working-directory: npm-wrapper
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
