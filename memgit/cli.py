@@ -1602,6 +1602,43 @@ def import_claude_code(path, dry_run, no_commit):
             console.print('[dim]Nothing new to checkpoint[/dim]')
 
 
+@import_group.command(name='claude-mem')
+@click.argument('path', required=False, type=click.Path(exists=True, dir_okay=False))
+@click.option('--all-types', is_flag=True,
+              help='Import every observation type. Default: decision, bugfix and discovery only.')
+@click.option('--project', 'only_project', default=None, help="Only this claude-mem project.")
+@click.option('--dry-run', is_flag=True, help='Preview without importing')
+def import_claude_mem(path, all_types, only_project, dry_run):
+    """Import claude-mem observations (read-only; claude-mem is not changed).
+
+    PATH  optional database (default: ~/.claude-mem/claude-mem.db)
+
+    Memories arrive unverified: they are searchable but stay out of the
+    critical rules and status board until you run memgit verify on them.
+    """
+    from .importer import from_claude_mem
+    repo = _require_repo()
+    mnemonics = from_claude_mem(Path(path) if path else None,
+                                types=None if all_types else ('decision', 'bugfix', 'discovery'),
+                                project=only_project)
+    if not mnemonics:
+        console.print('[yellow]No claude-mem observations found.[/yellow]')
+        return
+    console.print(f'Found [bold]{len(mnemonics)}[/bold] observations')
+    if dry_run:
+        for m in mnemonics[:50]:
+            console.print(f'  [cyan]{m.slug}[/cyan] [{m.type_code}] {m.project or ""}  {m.rule[:60]}')
+        if len(mnemonics) > 50:
+            console.print(f'  [dim]... and {len(mnemonics) - 50} more[/dim]')
+        return
+    count, skipped, renamed = _stage_imported(repo, mnemonics)
+    if skipped:
+        err.print(f'[yellow]{skipped} skipped (parse/stage errors)[/yellow]')
+    sha = repo.commit(message=f'Import {count} memories from claude-mem', trigger='import')
+    console.print(f'[green]Imported {count} memories[/green]' + (f' → checkpoint {sha[:8]}' if sha else ''))
+    console.print('[dim]They are unverified until you review them: memgit verify <slug>[/dim]')
+
+
 @import_group.command(name='toon-file')
 @click.argument('path', type=click.Path(exists=True, dir_okay=False))
 @click.option('--dry-run', is_flag=True)

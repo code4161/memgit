@@ -11,6 +11,8 @@ RUN pip install --no-cache-dir . && rm -rf /src
 RUN useradd --create-home --shell /usr/sbin/nologin memgit
 USER memgit
 WORKDIR /home/memgit
+# A named volume mounted here takes this folder's owner, so it must exist as memgit.
+RUN mkdir -p /home/memgit/.memgit-store
 ENV MEMGIT_NO_AUTOSYNC=1
 
 ENTRYPOINT ["memgit", "serve"]

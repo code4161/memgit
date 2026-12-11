@@ -160,3 +160,88 @@ def _parse_md(path: Path, project: Optional[str] = None) -> Optional[Mnemonic]:
         tags=tags,
         source=str(path),
     )
+
+
+# ── claude-mem ───────────────────────────────────────────────────────────────
+# claude-mem keeps observations in SQLite at ~/.claude-mem/claude-mem.db
+# (docs/public/architecture/database.mdx in thedotmack/claude-mem). Columns
+# differ across its versions, so each one is read only if it exists, and the
+# file is opened read-only so an import can never change claude-mem's data.
+CLAUDE_MEM_DB = Path.home() / '.claude-mem' / 'claude-mem.db'
+CLAUDE_MEM_DURABLE = ('decision', 'bugfix', 'discovery')
+CLAUDE_MEM_TYPE = {'decision': 'pj', 'bugfix': 'lx', 'discovery': 'rf',
+                   'feature': 'pj', 'refactor': 'pj', 'change': 'pj'}
+
+
+def _json_list(v) -> list[str]:
+    import json
+    if not v:
+        return []
+    try:
+        x = json.loads(v)
+    except (ValueError, TypeError):
+        return [s.strip() for s in str(v).split(',') if s.strip()]
+    if isinstance(x, list):
+        return [str(i).strip() for i in x if str(i).strip()]
+    return [str(x)]
+
+
+def from_claude_mem(db_path: Path = None, types: Optional[tuple] = CLAUDE_MEM_DURABLE,
+                    project: Optional[str] = None) -> list[Mnemonic]:
+    """Read claude-mem observations as unverified memories. types=None takes every type."""
+    import sqlite3
+    path = Path(db_path or CLAUDE_MEM_DB).expanduser()
+    if not path.is_file():
+        return []
+    con = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
+    try:
+        cols = {r[1] for r in con.execute('PRAGMA table_info(observations)')}
+        if not cols:
+            return []
+        want = ['id', 'project', 'type', 'title', 'subtitle', 'narrative', 'text', 'facts',
+                'concepts', 'files_modified', 'created_at_epoch']
+        have = [c for c in want if c in cols]
+        rows = con.execute(f'SELECT {", ".join(have)} FROM observations ORDER BY '
+                           + ('created_at_epoch' if 'created_at_epoch' in cols else 'rowid')).fetchall()
+    finally:
+        con.close()
+    out: list[Mnemonic] = []
+    for row in rows:
+        r = dict(zip(have, row))
+        kind = (r.get('type') or '').lower()
+        if types is not None and kind not in types:
+            continue
+        if project and (r.get('project') or '') != project:
+            continue
+        title = (r.get('title') or '').strip()
+        sub = (r.get('subtitle') or '').strip()
+        narrative = (r.get('narrative') or r.get('text') or '').strip()
+        rule = ' '.join((f'{title}: {sub}' if title and sub else title or sub or narrative[:200]).split())
+        if not rule:
+            continue
+        facts = _json_list(r.get('facts'))
+        body_parts = [narrative] if narrative else []
+        if facts:
+            body_parts.append('Facts:\n' + '\n'.join(f'- {f}' for f in facts))
+        files = _json_list(r.get('files_modified'))
+        if files:
+            body_parts.append('Files modified: ' + ', '.join(files[:20]))
+        body = '\n\n'.join(body_parts) or None
+        if body and len(body) > BODY_MAX_CHARS:
+            body = body[:BODY_MAX_CHARS] + '\n…[truncated at 32k chars]'
+        words = re.sub(r'[^a-z0-9]+', '-', (title or rule).lower()).strip('-')[:48].strip('-')
+        slug = f"cmem-{r.get('id', len(out))}-{words}".rstrip('-')
+        tags = ['claude-mem'] + ([kind] if kind else []) + [
+            re.sub(r'[^a-z0-9-]+', '-', c.lower()).strip('-') for c in _json_list(r.get('concepts'))][:6]
+        ts = r.get('created_at_epoch')
+        try:
+            when_ts = datetime.fromtimestamp(int(ts) / (1000 if int(ts) > 10**11 else 1), tz=timezone.utc)
+        except (TypeError, ValueError):
+            when_ts = datetime.now(timezone.utc)
+        out.append(Mnemonic(
+            type_code=CLAUDE_MEM_TYPE.get(kind, 'pj'), slug=slug, timestamp=when_ts,
+            rule=rule[:300], priority=2 if kind in ('decision', 'bugfix') else 1,
+            tags=[t for t in dict.fromkeys(tags) if t], body=body,
+            project=r.get('project') or None, source='claude-mem', unverified=True,
+        ))
+    return out
