@@ -124,6 +124,23 @@ class LockTimeout(RuntimeError):
     """Could not acquire the store lock — another agent holds it."""
 
 
+
+# detect_injection result per memory SHA. A SHA names its content, so the
+# answer never goes stale; without this every listing re-ran the patterns on
+# every memory, and a save lists the store more than once.
+_INJECTION_BY_SHA: dict[str, bool] = {}
+
+
+def _looks_injected(m: Mnemonic) -> bool:
+    from .sanitize import detect_injection
+    if not m.sha:
+        return bool(detect_injection(m.rule or '', m.body or ''))
+    hit = _INJECTION_BY_SHA.get(m.sha)
+    if hit is None:
+        hit = bool(detect_injection(m.rule or '', m.body or ''))
+        _INJECTION_BY_SHA[m.sha] = hit
+    return hit
+
 class Repository:
     """A memgit repository rooted at `.memgit/`."""
 
@@ -499,8 +516,7 @@ class Repository:
     def _apply_local_trust(self, m: Mnemonic, trusted: Optional[set[str]] = None) -> Mnemonic:
         if m.unverified:
             return m
-        from .sanitize import detect_injection
-        if not detect_injection(m.rule or '', m.body or ''):
+        if not _looks_injected(m):
             return m
         if m.sha and m.sha in (self._trusted_shas() if trusted is None else trusted):
             return m
@@ -570,6 +586,11 @@ class Repository:
                 pass
 
     def list(self) -> list[Mnemonic]:
+        """Every memory in the index, with local trust applied.
+
+        Costs a pass over the whole store, so a caller that needs it twice in
+        one operation should list once and pass the result along.
+        """
         index = self.get_index()
         shas = set(index.values())
         cache = _object_cache()
@@ -783,12 +804,17 @@ class Repository:
 
         # Rebuild the tag→count cache the context-recall hook reads. Done at
         # commit time so the per-tool-call hook never has to load the store.
+        # Both caches read the same listing, so the store is walked once.
+        try:
+            listed = self.list()
+        except Exception:
+            listed = None
         from .links import write_tagmap
-        write_tagmap(self)
+        write_tagmap(self, listed)
         # Same for the action gate: it runs before every Bash/Write/Edit call
         # and reads only this cache.
         from .gate import write_trigger_cache
-        write_trigger_cache(self)
+        write_trigger_cache(self, listed)
         return ck_sha
 
     # ── History ───────────────────────────────────────────────────────────────

@@ -147,7 +147,7 @@ def _cache_path(repo, name: str) -> Path:
     return d / name
 
 
-def write_trigger_cache(repo) -> None:
+def write_trigger_cache(repo, mnemonics=None) -> None:
     """Rebuild cache/triggers.json from the active, verified memories.
 
     Best-effort: called from the commit path, so it never raises into a save.
@@ -155,7 +155,7 @@ def write_trigger_cache(repo) -> None:
     try:
         from .links import filter_active
         rows = []
-        for m in filter_active(repo.list()):
+        for m in filter_active(repo.list() if mnemonics is None else mnemonics):
             if not m.triggers or m.unverified:
                 continue
             rows.append({

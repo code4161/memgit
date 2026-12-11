@@ -1,5 +1,5 @@
 {
- "memgit_version": "0.20.0",
+ "memgit_version": "0.21.0",
  "python": "3.13.7",
  "machine": "Darwin arm64",
  "date": "2026-12-11",
@@ -7,29 +7,29 @@
  "sizes": [
   {
    "memories": 100,
-   "save_ms_median": 3.68,
-   "save_ms_p95": 4.9,
-   "search_ms_median": 1.39,
-   "search_ms_p95": 1.69,
+   "save_ms_median": 2.92,
+   "save_ms_p95": 3.73,
+   "search_ms_median": 1.04,
+   "search_ms_p95": 1.31,
    "resume_tokens": 494,
    "model_tokens_to_save": 0
   },
   {
    "memories": 1000,
-   "save_ms_median": 19.53,
-   "save_ms_p95": 33.66,
-   "search_ms_median": 13.1,
-   "search_ms_p95": 21.09,
+   "save_ms_median": 11.59,
+   "save_ms_p95": 20.22,
+   "search_ms_median": 7.24,
+   "search_ms_p95": 8.1,
    "resume_tokens": 510,
    "model_tokens_to_save": 0
   },
   {
    "memories": 5000,
-   "save_ms_median": 103.95,
-   "save_ms_p95": 181.72,
-   "search_ms_median": 61.06,
-   "search_ms_p95": 86.56,
-   "resume_tokens": 514,
+   "save_ms_median": 58.02,
+   "save_ms_p95": 101.05,
+   "search_ms_median": 37.71,
+   "search_ms_p95": 59.54,
+   "resume_tokens": 510,
    "model_tokens_to_save": 0
   }
  ]

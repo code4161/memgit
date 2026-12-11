@@ -373,12 +373,13 @@ def _tagmap_path(repo) -> Path:
     return d / _TAGMAP
 
 
-def write_tagmap(repo) -> None:
+def write_tagmap(repo, mnemonics=None) -> None:
     """Rebuild the tagmap from the current index. Best-effort — called from
-    the commit path, so it must never raise into a save."""
+    the commit path, so it must never raise into a save. A caller that has
+    just listed the store passes that list."""
     try:
         data: dict[str, dict[str, int]] = {}
-        for m in filter_active(repo.list()):
+        for m in filter_active(repo.list() if mnemonics is None else mnemonics):
             if m.type_code == 'co':
                 continue
             proj = m.project or ''

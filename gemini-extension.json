@@ -1,6 +1,6 @@
 {
   "name": "memgit",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "description": "One memory for Gemini CLI, Claude Code, Cursor and Codex on every machine, versioned: search, diff and roll back what your AI assistant remembers.",
   "mcpServers": {
     "memgit": {

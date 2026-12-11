@@ -2,8 +2,21 @@
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-11
+
 ### Fixed
 - **An open session hears a teammate's save in seconds.** A session pulled on its first read and on every save, and in between only once the last sync was five minutes old, so a fact a teammate saved mid-session reached an open session up to five minutes late (measured: 301 seconds). While a session is active, memgit now holds one change notification per store with memgit cloud; when the team's memory moves, it pulls in the background and the next read waits briefly for that pull. Measured against a local server, an open session found each of five saves on its first search after them (0.5 seconds), and a quiet session made two requests in 110 seconds. The notification carries only a version number, so memories still arrive only through the encrypted pull. It stops after 15 minutes without a tool call, runs once per store however many editors are open, backs off with jitter on errors, and falls back to the five-minute rule on a server without it. `MEMGIT_WATCH=0` turns it off.
+- **A session's first search sees a teammate's newest memory.** The first read of a session, and any read once a sync is due, now waits up to 3 seconds for the pull it starts. Before, it only started the pull, so an agent that opened with a search missed a fact a teammate had pushed two minutes earlier.
+- **Sharing with the organisation no longer reports a lost argument.** save_memory said "ignored unknown argument(s): share" on every share="org" save, although the share was kept. Two agents read that as a failed share and one re-saved the memory. A test now ties the accepted arguments to the tool's schema.
+- **memgit cloud sync no longer asks you to run memgit cloud sync.** When the store's own background push won the race it pulls again, up to three times.
+- **Saves are faster on large stores.** A save listed the whole store three times and checked every memory for instruction-shaped text on each listing. The check is now remembered per memory version and a save lists the store twice. Measured with benchmarks/bench_memgit.py on an Apple silicon Mac: a save takes 11.9 ms at 1,000 memories (was 19.5) and 59.5 ms at 5,000 (was 104); search takes 7.3 ms and 38 ms (was 13.1 and 61). Save time still grows with the store; the rest is tracked in issue 2.
+- **The Docker image can write to a named volume.** The store folder is created as the memgit user.
+
+### Added
+- **memgit import claude-mem** copies claude-mem's observations into memgit. It reads ~/.claude-mem/claude-mem.db without changing it, takes decisions, bug fixes and discoveries by default (--all-types for everything), and the imported memories arrive unverified until you confirm them with memgit verify. --dry-run previews.
+- **memgit cloud signup records how memgit reached you.** It sends the install channel (pip, npm, Homebrew and so on) and the version, and asks one optional question that Enter skips (--heard answers it up front, MEMGIT_REF tags a link). It is stored with your account and the API never returns it.
+- **benchmarks/bench_memgit.py** measures save, search and session-digest size on a fresh store in a temporary folder. Results for each release are in benchmarks/results.json.
+- python -m memgit runs the CLI. llms-install.md lets an AI assistant install memgit on its own.
 
 ## [0.20.0] - 2026-12-04
 
