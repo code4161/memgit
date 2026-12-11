@@ -294,7 +294,7 @@ memgit pro status             # Free / Pro, last verification, expiry
 memgit pro deactivate         # remove the key from this machine
 ```
 
-- Buy a key at [memgit.dev/#pricing](https://memgit.dev/#pricing) — $12/month or $99/year,
+- Buy a key at [memgit.dev/#pricing](https://memgit.dev/?utm_source=readme&utm_medium=docs#pricing) — $12/month or $99/year,
   billed by Polar (merchant of record, taxes handled). The key arrives by email and in your
   Polar purchases page.
 - The only bytes that leave your machine are the key and memgit's public organisation id,
@@ -530,6 +530,7 @@ memgit talks to nothing.
 |  | `MEMGIT_AUTOSYNC_MAX_AGE` | Seconds after which a read (search, recall, an MCP lookup) starts a background fetch from memgit cloud (default 300). 0 turns read-triggered fetching off; saves and session starts still sync. |
 |  | `MEMGIT_AUTOSYNC_WAIT` | Seconds a session start waits for the fetch from memgit cloud before rendering the digest (default 3). 0 never waits. |
 |  | `MEMGIT_TIPS_URL` | Where memgit tips posts the address (default https://memgit.dev/api/tips). For tests and self-hosted copies of the site. |
+|  | `MEMGIT_REF` | A short tag sent once with memgit cloud signup so we know which guide or link brought you (for example guide-teams). Optional; nothing else is sent. |
 |  | `MEMGIT_NO_SYNC_HINT` | Set to 1/true/yes to never show the one-line memgit cloud offer in the session digest, after memgit init, after memgit setup connects a second AI tool, and after export or backup. The offer is decided from the store alone and sends nothing. |
 | Tuning | `MEMGIT_LOCK_TIMEOUT` | Seconds a writer waits for the store lock before giving up (default 10). |
 |  | `MEMGIT_IDLE_EVICT_SECONDS` | Idle seconds before the MCP server drops its in-memory caches while staying connected (default 900). |

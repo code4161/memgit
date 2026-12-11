@@ -13,7 +13,7 @@
     "llm",
     "context"
   ],
-  "homepage": "https://memgit.dev",
+  "homepage": "https://memgit.dev/?utm_source=npm&utm_medium=registry",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/code4161/memgit.git",

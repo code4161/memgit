@@ -81,6 +81,10 @@ KNOWN_ENV_VARS: dict[str, str] = {
         'Where memgit tips posts the address (default https://memgit.dev/api/tips). '
         'For tests and self-hosted copies of the site.'
     ),
+    'MEMGIT_REF': (
+        'A short tag sent once with memgit cloud signup so we know which guide or link brought '
+        'you (for example guide-teams). Optional; nothing else is sent.'
+    ),
     'MEMGIT_NO_SYNC_HINT': (
         'Set to 1/true/yes to never show the one-line memgit cloud offer in the '
         'session digest, after memgit init, after memgit setup connects a second '

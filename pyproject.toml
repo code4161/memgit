@@ -62,7 +62,7 @@ tokens = ["tiktoken>=0.7"]
 cloud = []
 
 [project.urls]
-Homepage = "https://memgit.dev"
+Homepage = "https://memgit.dev/?utm_source=pypi&utm_medium=registry"
 Repository = "https://github.com/code4161/memgit"
 Documentation = "https://memgit.dev/docs"
 "Bug Tracker" = "https://github.com/code4161/memgit/issues"

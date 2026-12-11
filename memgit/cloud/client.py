@@ -170,11 +170,14 @@ class ApiClient:
 
     # ── auth ─────────────────────────────────────────────────────────────────
     def signup(self, email: str, auth_key: str, kdf_salt: str,
-               public_key: str, enc_private_key: str) -> dict:
-        r = self._request('POST', '/v1/auth/signup', auth=False, device=True, json={
+               public_key: str, enc_private_key: str, attribution: dict | None = None) -> dict:
+        body = {
             'email': email, 'auth_key': auth_key, 'kdf_salt': kdf_salt,
             'public_key': public_key, 'enc_private_key': enc_private_key,
-        })
+        }
+        if attribution:
+            body['attribution'] = attribution   # PROTOCOL 4c; older servers ignore it
+        r = self._request('POST', '/v1/auth/signup', auth=False, device=True, json=body)
         body = self._check(r, 201)
         self._set_tokens(body)
         return body

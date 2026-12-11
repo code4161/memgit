@@ -329,8 +329,11 @@ def cloud():
 @click.option('--no-setup', is_flag=True, help='Only create the account; do not create a team, link or turn autosync on.')
 @click.option('--invite', default=None, metavar='LINK',
               help="Join a team from its invite link and sync this store with the team's memory.")
+@click.option('--heard', default=None, metavar='WHERE',
+              help='Optional: how you heard about memgit (search, github, reddit, friend-or-colleague, ...). '
+                   'Asked once at signup when not given; Enter skips it.')
 @click.pass_context
-def signup(ctx, email, no_setup, invite):
+def signup(ctx, email, no_setup, invite, heard):
     """Create a memgit cloud account (free trial; the server sets the length).
 
     The trial length is stamped by the server at signup and printed below, so this
@@ -344,6 +347,9 @@ def signup(ctx, email, no_setup, invite):
     console.print('[dim]Your passphrase encrypts everything client-side. '
                   'It cannot be recovered — losing it means losing cloud data.[/dim]')
     passphrase = _passphrase(confirm=True)
+    from . import attribution
+    if heard is None:
+        heard = attribution.ask(console, invite)
     salt = utils.random(16)
     mk = crypto.master_key(passphrase, salt)
     keypair = crypto.new_keypair()
@@ -353,6 +359,7 @@ def signup(ctx, email, no_setup, invite):
         kdf_salt=crypto.b64u(salt),
         public_key=crypto.b64u(bytes(keypair.public_key)),
         enc_private_key=crypto.secretbox(bytes(keypair), crypto.enc_key(mk)),
+        attribution=attribution.collect(heard),
     )
     creds = {'api_url': api.api_url, 'email': email, 'user_id': body['user']['id'],
              'access': api.access, 'refresh': api.refresh}

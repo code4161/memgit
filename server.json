@@ -4,7 +4,7 @@
   "title": "memgit",
   "description": "One memory for Claude Code, Cursor and Codex on every machine, versioned with diff and rollback",
   "version": "0.20.0",
-  "websiteUrl": "https://memgit.dev",
+  "websiteUrl": "https://memgit.dev/?utm_source=mcp-registry&utm_medium=directory",
   "repository": {
     "url": "https://github.com/code4161/memgit",
     "source": "github"
