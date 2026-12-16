@@ -797,6 +797,7 @@ async def handle_tool(repo: Repository, name: str, arguments: dict[str, Any], *,
         n_recent = int(arguments.get("recent", 10))
         ctx = repo.resume_context(checkpoints=n_ck, recent=n_recent,
                                   project=_project())
+        _record_resume_served(repo, ctx)
         if remote:
             # Backup and gc advice name local CLI commands; the remote server
             # owns this store's durability. No cloud offer either.
@@ -913,6 +914,8 @@ async def handle_tool(repo: Repository, name: str, arguments: dict[str, Any], *,
         try:
             from .usage import record_hits
             record_hits(repo, [r.mnemonic.slug for r in results])
+            from .bom import record_served
+            record_served(repo, [r.mnemonic for r in results], 'search', _project())
         except Exception:
             pass
         # Metrics: a search is the agent acting — credit any depth hint it
@@ -1418,6 +1421,16 @@ def sync_before_read(repo: Repository, name: str) -> Repository:
     except Exception:
         pass
     return repo
+
+
+def _record_resume_served(repo, ctx: dict) -> None:
+    """The memory BOM journal: the guide and the always-apply rules a session starts with."""
+    try:
+        from .bom import record_served
+        slugs = {d["slug"] for d in (ctx.get("core_memories") or []) + (ctx.get("critical_memories") or [])}
+        record_served(repo, [m for m in repo.list() if m.slug in slugs], "resume", ctx.get("project"))
+    except Exception:
+        pass
 
 
 def run_server(store_path: Path | None = None) -> None:

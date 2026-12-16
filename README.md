@@ -413,6 +413,17 @@ memgit rules                      # rules that apply here: enforced ones first
 memgit rules add no-hand-migrations "generate migrations, never edit them" --path "migrations/*.sql"
 memgit rules add ... --team       # the same rule for every repository of the organisation
 memgit rules add ... --remind     # attach the rule to the call instead of refusing it
+
+# Memory packs: signed sets of rules and know-how, shared between teams
+memgit pack keygen                # this machine's signing key (once)
+memgit pack create acme-rules --version 1.0.0 --tag share   # sign the memories tagged share
+memgit pack search / install <name|file|https url>           # installed memories arrive unverified
+memgit pack show <name>           # read them, then promote the ones you trust: memgit verify <slug>
+
+# Memory BOM: what your agent was told while it worked
+memgit bom                        # last 24 hours, as markdown
+memgit bom --since 7d --format json -o memory-bom.json
+memgit bom --format trailer       # one line for a commit message or pull request
                                   # (a project's FIRST guide is created automatically
                                   #  once it holds 5+ memories — no command needed)
 
@@ -543,6 +554,7 @@ no yes to the install count, memgit talks to nothing.
 |  | `MEMGIT_TIPS_URL` | Where memgit tips posts the address (default https://memgit.dev/api/tips). For tests and self-hosted copies of the site. |
 |  | `MEMGIT_REF` | A short tag sent once with memgit cloud signup so we know which guide or link brought you (for example guide-teams). Optional; nothing else is sent. |
 |  | `MEMGIT_NO_COUNT` | Set to 1/true/yes to never ask about, and never send, the opt-in install count, whatever was answered before. DO_NOT_TRACK=1 does the same. |
+|  | `MEMGIT_PACK_INDEX` | Overrides the URL of the public memory pack index read by memgit pack search and memgit pack install <name> (default https://memgit.dev/packs/index.json). |
 |  | `MEMGIT_NO_SYNC_HINT` | Set to 1/true/yes to never show the one-line memgit cloud offer in the session digest, after memgit init, after memgit setup connects a second AI tool, and after export or backup. The offer is decided from the store alone and sends nothing. |
 | Tuning | `MEMGIT_LOCK_TIMEOUT` | Seconds a writer waits for the store lock before giving up (default 10). |
 |  | `MEMGIT_IDLE_EVICT_SECONDS` | Idle seconds before the MCP server drops its in-memory caches while staying connected (default 900). |

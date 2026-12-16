@@ -188,6 +188,8 @@ def prompt_recall() -> int:
     try:
         from .usage import record_hits
         record_hits(repo, [r.mnemonic.slug for r in results])
+        from .bom import record_served
+        record_served(repo, [r.mnemonic for r in results], 'recall', project)
     except Exception:
         pass
     # Metrics: measured token cost of this block + the tag it advertised (so a

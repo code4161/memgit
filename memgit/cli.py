@@ -783,6 +783,11 @@ def resume(checkpoints, recent, plain, fmt_json, project):
     if project is None:
         project = detect_project()
     ctx = repo.resume_context(checkpoints=checkpoints, recent=recent, project=project)
+    try:
+        from .mcp_server import _record_resume_served
+        _record_resume_served(repo, ctx)
+    except Exception:
+        pass
 
     # Core-guide dedup: if this host already loads the guide from an always-on
     # rules file it delivered (e.g. .claude/rules/memgit.md), don't re-inject
@@ -4375,6 +4380,194 @@ def _rules_add(slug, rule, paths, commands, why, team, remind):
                   + (f'  [dim]checkpoint {ck[:8]}[/dim]' if ck else ''))
     if triggers and not (Path.home() / '.claude' / 'settings.json').exists():
         console.print('[dim]Enforcement runs in the Claude Code hook: memgit setup hooks.[/dim]')
+
+
+# ── memory packs ──────────────────────────────────────────────────────────────
+
+@cli.group('pack')
+def _pack_group():
+    """Signed memory packs: share rules, conventions and know-how between teams.
+
+    Installed memories arrive unverified: searchable, never in the core guide, the
+    always-apply rules or the action gate until you run memgit verify <slug>.
+    """
+
+
+@_pack_group.command('keygen')
+def _pack_keygen():
+    """Make this machine's pack signing key (once). Prints its fingerprint."""
+    from . import packs
+    created = not packs._key_path().exists()
+    key = packs.signing_key(create=True)
+    console.print(('[green]created[/green] ' if created else 'signing key ')
+                  + f'{packs.fingerprint(packs.public_key_b64(key))}  [dim]{packs._key_path()}[/dim]')
+
+
+@_pack_group.command('create')
+@click.argument('name')
+@click.option('--version', 'version', required=True, help='MAJOR.MINOR.PATCH')
+@click.option('--tag', 'tags', multiple=True, help='Pack memories carrying this tag.')
+@click.option('--slug', 'slugs', multiple=True, help='Pack this memory (repeatable).')
+@click.option('--description', '-d', default='', help='One line for the index.')
+@click.option('--author', default='', help='Shown with the pack.')
+@click.option('--output', '-o', default=None, help='File to write (default NAME-VERSION.mgpack.json).')
+def _pack_create(name, version, tags, slugs, description, author, output):
+    """Sign the chosen memories of this project into one pack file."""
+    import json
+    from . import packs
+    from .links import filter_active
+    repo = _require_repo()
+    pool = [m for m in filter_active(repo.list()) if not m.unverified
+            and not (m.extra or {}).get('PACK')]
+    chosen = [m for m in pool if m.slug in slugs or set(tags) & set(m.tags or [])]
+    try:
+        pack = packs.create(chosen, name, version, description, author)
+    except packs.PackError as exc:
+        err.print(f'[red]{exc}[/red]')
+        sys.exit(1)
+    out = Path(output or f'{name}-{version}.mgpack.json')
+    out.write_text(json.dumps(pack, indent=1, ensure_ascii=False) + '\n', encoding='utf-8')
+    console.print(f'[green]signed[/green] {name} {version}: {len(pack["memories"])} memories, '
+                  f'key {packs.fingerprint(pack["public_key"])}, sha256 {packs.sha256(pack)[:16]}  '
+                  f'[dim]{out}[/dim]')
+
+
+@_pack_group.command('verify')
+@click.argument('source')
+def _pack_verify(source):
+    """Check a pack file or https URL without installing it."""
+    from . import packs
+    try:
+        pack = packs.load(source)
+        fp = packs.verify(pack)
+    except (packs.PackError, OSError) as exc:
+        err.print(f'[red]not valid:[/red] {exc}')
+        sys.exit(1)
+    console.print(f'[green]valid[/green] {pack["name"]} {pack["version"]}: '
+                  f'{len(pack["memories"])} memories, signed by {fp}, sha256 {packs.sha256(pack)[:16]}')
+
+
+@_pack_group.command('install')
+@click.argument('source')
+@click.option('--global', 'is_global', is_flag=True, help='Apply in every project, not only this one.')
+@click.option('--replace-key', is_flag=True, help='Accept a new signing key for a pack installed before.')
+def _pack_install(source, is_global, replace_key):
+    """Install a pack by index name, file path or https URL. Memories arrive unverified."""
+    from . import packs
+    repo = _require_repo()
+    project = None if is_global else _current_project()
+    try:
+        if '/' in source or source.endswith('.json'):
+            pack, how = packs.load(source), source
+        else:
+            pack, entry = packs.from_index(source)
+            how = entry.get('url', source)
+        row = packs.install(repo, pack, project, replace_key=replace_key, source=how)
+    except (packs.PackError, OSError) as exc:
+        err.print(f'[red]not installed:[/red] {exc}')
+        sys.exit(1)
+    console.print(f'[green]installed[/green] {row["name"]} {row["version"]}: {row["count"]} memories, '
+                  f'signed by {row["key"]}, all unverified')
+    console.print(f'[dim]Read them with memgit pack show {row["name"]}, then promote the ones '
+                  'you trust: memgit verify <slug>[/dim]')
+
+
+@_pack_group.command('list')
+def _pack_list():
+    """Packs installed in this store."""
+    from . import packs
+    rows = packs.installed(_require_repo())
+    if not rows:
+        console.print('[dim]no packs installed. memgit pack search[/dim]')
+    for r in rows:
+        console.print(f'[bold]{r["name"]}[/bold] {r["version"]}  {r["count"]} memories  '
+                      f'key {r["key"]}  [dim]{r.get("project") or "global"} · {r["installed_at"][:10]}[/dim]')
+
+
+@_pack_group.command('show')
+@click.argument('name')
+def _pack_show(name):
+    """The memories an installed pack brought, and whether each is promoted yet."""
+    from . import packs
+    repo = _require_repo()
+    row = next((r for r in packs.installed(repo) if r['name'] == name), None)
+    if row is None:
+        err.print(f'[red]{name} is not installed[/red]')
+        sys.exit(1)
+    console.print(f'[bold]{name}[/bold] {row["version"]}  key {row["key"]}')
+    for slug in row.get('slugs', []):
+        m = repo.get(slug)
+        if m is None:
+            continue
+        state = '[yellow]unverified[/yellow]' if m.unverified else '[green]promoted[/green]'
+        enforce = '  [dim]enforced once promoted[/dim]' if m.triggers and m.unverified else ''
+        console.print(f'  {slug}  {state}{enforce}')
+        console.print(f'    {m.rule}')
+
+
+@_pack_group.command('search')
+@click.argument('term', required=False, default='')
+def _pack_search(term):
+    """Packs in the public index (memgit.dev/packs)."""
+    from . import packs
+    try:
+        rows = packs.read_index()
+    except Exception as exc:
+        err.print(f'[red]index not read:[/red] {exc}')
+        sys.exit(1)
+    t = term.lower()
+    hits = [r for r in rows if not t or t in (r.get('name', '') + ' ' + r.get('description', '')).lower()]
+    for r in hits:
+        console.print(f'[bold]{r.get("name")}[/bold] {r.get("version", "")}  {r.get("description", "")}  '
+                      f'[dim]key {r.get("key", "?")}[/dim]')
+    if not hits:
+        console.print('[dim]no pack matches[/dim]')
+
+
+@_pack_group.command('remove')
+@click.argument('name')
+def _pack_remove(name):
+    """Take a pack's memories out of the index. Their history stays in the store."""
+    from . import packs
+    try:
+        n = packs.uninstall(_require_repo(), name)
+    except packs.PackError as exc:
+        err.print(f'[red]{exc}[/red]')
+        sys.exit(1)
+    console.print(f'[yellow]removed[/yellow] {name}: {n} memories out of the index')
+
+
+# ── memory BOM ────────────────────────────────────────────────────────────────
+
+@cli.command('bom')
+@click.option('--since', default=None, help="Window start: 24h, 7d or an ISO time (default 24h).")
+@click.option('--format', 'fmt', type=click.Choice(['md', 'json', 'trailer']), default='md')
+@click.option('--output', '-o', default=None, help='Write to a file instead of stdout.')
+@click.option('--all-projects', is_flag=True, help='Every project, not only this one.')
+def _bom(since, fmt, output, all_projects):
+    """Memory bill of materials: what your agent was told while it worked.
+
+    Lists each memory shown to the agent in the window (search, prompt recall, session
+    start) at the content it had then, whether it came from this repository, the team or
+    an installed pack, the rules that gated tool calls, and the installed packs. Add
+    --format trailer to a commit message or pull request description.
+    """
+    import json
+    from . import bom as _b
+    repo = _require_repo()
+    try:
+        start = _b.parse_since(since)
+    except ValueError:
+        err.print('[red]--since takes 24h, 7d or an ISO time[/red]')
+        sys.exit(1)
+    data = _b.build(repo, start, project=None if all_projects else _current_project())
+    text = (json.dumps(data, indent=1) + '\n' if fmt == 'json' else
+            _b.trailer(data) + '\n' if fmt == 'trailer' else _b.markdown(data))
+    if output:
+        Path(output).write_text(text, encoding='utf-8')
+        console.print(f'[green]wrote[/green] {output}  [dim]{data["digest"][:23]}[/dim]')
+    else:
+        click.echo(text, nl=False)
 
 
 # ── opt-in install count ──────────────────────────────────────────────────────

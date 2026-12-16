@@ -92,6 +92,10 @@ KNOWN_ENV_VARS: dict[str, str] = {
         'Set to 1/true/yes to never ask about, and never send, the opt-in install '
         'count, whatever was answered before. DO_NOT_TRACK=1 does the same.'
     ),
+    'MEMGIT_PACK_INDEX': (
+        'Overrides the URL of the public memory pack index read by memgit pack search '
+        'and memgit pack install <name> (default https://memgit.dev/packs/index.json).'
+    ),
     'MEMGIT_NO_SYNC_HINT': (
         'Set to 1/true/yes to never show the one-line memgit cloud offer in the '
         'session digest, after memgit init, after memgit setup connects a second '
