@@ -64,6 +64,15 @@ jobs:
           Write-Host "ok: $($pkg.Name)"
         shell: pwsh
 
+      # Install the packed package on this Windows runner before pushing, so a package
+      # whose install script fails is never submitted. 0.18.1 to 0.22.0 failed the
+      # community verifier after pip had installed everything, and nothing here saw it.
+      - name: Install the packed package
+        run: |
+          choco install memgit --source "'.;https://community.chocolatey.org/api/v2/'" -y --no-progress
+          if ($LASTEXITCODE -ne 0) { throw "choco install of the packed package failed: $LASTEXITCODE" }
+        shell: pwsh
+
       - name: Push to Chocolatey
         run: |
           $pkg = Get-ChildItem -Filter "memgit.*.nupkg" | Select-Object -First 1
