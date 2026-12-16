@@ -162,6 +162,7 @@ def write_trigger_cache(repo, mnemonics=None) -> None:
                 'slug': m.slug,
                 'project': m.project or '',
                 'repo': (m.extra or {}).get('REPO') or '',
+                'share': (m.extra or {}).get('SHARE') or '',
                 'priority': m.priority,
                 'type': m.type_code,
                 'rule': (m.rule or '')[:400],
@@ -225,7 +226,8 @@ def trigger_matches(trig: dict, tool_name: str, tool_input: dict,
 def matching_rules(rows: list[dict], tool_name: str, tool_input: dict,
                    cwd: str = '', project: Optional[str] = None) -> list[dict]:
     """Cached rows whose triggers match this call, scoped like recall:
-    this project's tree plus explicitly-global memories."""
+    this project's tree, rules its organisation shared (share="org"), and
+    explicitly-global memories."""
     from .project import UNKNOWN_PROJECT, learn_label_repos, project_affinity
     # The gate reads only this cache, never the store, so the repository
     # identities that join two checkouts of one project come from the rows
@@ -237,7 +239,8 @@ def matching_rules(rows: list[dict], tool_name: str, tool_input: dict,
         proj = r.get('project') or ''
         if proj == UNKNOWN_PROJECT:
             continue
-        if proj and not (project and project_affinity(proj, project) >= 1):
+        if proj and not (project and (project_affinity(proj, project) >= 1
+                                      or _team_rule_for(r, project))):
             continue
         if any(trigger_matches(t, tool_name, tool_input, cwd)
                for t in r.get('triggers') or [] if isinstance(t, dict)):
@@ -245,6 +248,15 @@ def matching_rules(rows: list[dict], tool_name: str, tool_input: dict,
     # Denials first, then by priority, so the reason leads with the hard rule.
     out.sort(key=lambda r: (not is_deny(r), -int(r.get('priority', 2)), r['slug']))
     return out
+
+
+def _team_rule_for(row: dict, project: str) -> bool:
+    """A rule saved with share="org" governs every repository of its organisation."""
+    from .project import SHARE_ORG, org_of, orgs_of
+    if row.get('share') != SHARE_ORG:
+        return False
+    org = org_of(row.get('repo'))
+    return bool(org) and org in orgs_of(project)
 
 
 def is_deny(row: dict) -> bool:

@@ -1024,6 +1024,8 @@ def _render_resume_plain(ctx: dict) -> str:
             for m in ctx['core_memories']:
                 body = (m.get('body') or m['rule']).rstrip()
                 lines.append('')
+                if m.get('team'):
+                    lines.append(f'(Team guide {m["slug"]}, shared by your organisation.)')
                 lines.append(body)
     # Critical rules right after the guide, before the status board: a host
     # that previews only the head of the digest must still see the rules,

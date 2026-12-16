@@ -1263,9 +1263,11 @@ class Repository:
         if project:
             # Critical rules follow the same scoping: this project's tree
             # plus global rules — not every project's always-apply set.
+            # A rule shared with the organisation (share="org") is a team rule:
+            # it applies in every repository of that organisation.
             critical_pool = [
                 m for m in mnemonics
-                if not m.project or project_affinity(m.project, project) >= 1
+                if not m.project or memory_affinity(m, project) >= 1
             ]
         # Ranked, not alphabetical: the digest shows the first few, and a
         # slug sort decided which by spelling (2026-10-23: 168 critical rules,
@@ -1300,15 +1302,20 @@ class Repository:
         # session only sees its own project tree's core, never another's; with
         # no project context, only unscoped core shows. It is a fallback aid,
         # NOT authority — the repo's own rules win on conflict.
+        # A guide shared with the organisation is the team's guide: it reaches
+        # every repository of that organisation, after the repository's own.
         if project:
             core_pool = [m for m in mnemonics
-                         if project_affinity(m.project, project) >= 1]
+                         if memory_affinity(m, project) >= 1]
         else:
             core_pool = [m for m in mnemonics if not m.project]
         core = [
             {'slug': m.slug, 'rule': clean_for_context(m.rule),
-             'body': clean_for_context(m.body) or None}
-            for m in sorted(core_pool, key=lambda m: m.slug)
+             'body': clean_for_context(m.body) or None,
+             'team': bool(project) and memory_affinity(m, project) == 1
+                     and project_affinity(m.project, project) == 0}
+            for m in sorted(core_pool, key=lambda m: (
+                -(memory_affinity(m, project) if project else 0), m.slug))
             if m.type_code == 'co' and not m.unverified   # never inject unverified guidance
         ]
 
