@@ -206,3 +206,22 @@ def test_cli_status_json(monkeypatch):
     assert r.exit_code == 0
     d = json.loads(r.output)
     assert d["entitled"] is True and d["key"] == "…1234" and "ABCD" not in r.output
+
+
+def test_polar_requests_pin_the_api_version(monkeypatch):
+    import urllib.request
+    from memgit import license as lic
+    seen = {}
+
+    class R:
+        status = 200
+        def read(self): return b"{}"
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+
+    def fake(req, timeout=None):
+        seen.update({k.lower(): v for k, v in req.header_items()})
+        return R()
+    monkeypatch.setattr(urllib.request, "urlopen", fake)
+    lic._post_json("https://api.polar.sh/v1/customer-portal/license-keys/validate", {"key": "x"})
+    assert seen.get("polar-version") == "2026-10"

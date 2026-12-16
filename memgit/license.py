@@ -30,6 +30,9 @@ from pathlib import Path
 from typing import Optional
 
 POLAR_API = os.environ.get("MEMGIT_POLAR_API", "https://api.polar.sh")
+# Polar moves unversioned requests to its newest API version on its release dates (2027-01 from
+# 11 January 2027), so the validation call names the version it was written against.
+POLAR_VERSION = "2026-10"
 # Public identifier of the memgit organisation on Polar. Not a secret — it is the
 # same value every customer's client sends. Overridable so tests and a future
 # org migration never need a code change.
@@ -165,7 +168,8 @@ def _post_json(url: str, payload: dict, timeout: float = TIMEOUT_S) -> tuple[int
         url, data=json.dumps(payload).encode("utf-8"),
         headers={"Content-Type": "application/json",
                  "Accept": "application/json",
-                 "User-Agent": "memgit-pro/1"},
+                 "User-Agent": "memgit-pro/1",
+                 "Polar-Version": POLAR_VERSION},
         method="POST")
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310 — fixed https host
