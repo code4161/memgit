@@ -1,7 +1,10 @@
 #!/usr/bin/env node
 /**
  * memgit-mcp — npm wrapper for the memgit MCP server.
- * Usage: npx memgit-mcp [--store /path/to/store]
+ * Usage: npx memgit-mcp [--store /path/to/store]      run the MCP server (stdio)
+ *        npx memgit-mcp init                         one-time setup: create the store, import
+ *                                                    Claude Code memory, connect every AI tool
+ *                                                    on this machine and Claude Code's hooks
  *
  * Needs Python 3.11 or newer on PATH. On first run it installs memgit into an
  * isolated venv under ~/.memgit-npm-venv, keeps that install at this wrapper's
@@ -84,6 +87,10 @@ if (have !== WANT) {
   }
 }
 
-const child = spawn(MEMGIT, ["serve", ...process.argv.slice(2)], { stdio: "inherit" });
+// init and install are for a person at a terminal, so they run memgit init with the
+// terminal attached. Anything else starts the MCP server.
+const [sub, ...rest] = process.argv.slice(2);
+const args = sub === "init" || sub === "install" ? ["init", ...rest] : ["serve", ...process.argv.slice(2)];
+const child = spawn(MEMGIT, args, { stdio: "inherit" });
 child.on("exit", (code) => process.exit(code ?? 0));
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => child.kill(sig));

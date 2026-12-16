@@ -43,6 +43,8 @@ memgit init               # creates the store, imports the memory Claude Code al
                           # and offers to connect every AI tool it finds on this machine
 ```
 
+With Node instead of pip, one command does the same: `npx -y memgit-mcp init`.
+
 That is the whole setup. Restart your AI tool: it now starts each session with your memory and saves what it learns. `memgit resume` shows exactly what it will see.
 
 **Any MCP host by config** (needs Python 3.11+ on PATH; the first run installs memgit into its own environment and creates the store):

@@ -201,12 +201,17 @@ def init(ctx, directory, yes, no_setup):
         console.print('\n[green]Ready.[/green] Restart your AI tool; it now starts every '
                       'session with this memory and saves what it learns.')
         console.print('  [bold]memgit resume[/bold]        what your AI will see at session start')
+        console.print('  [bold]memgit pack install safe-shipping[/bold]   rules that stop committed '
+                      'secrets and force-pushes to main')
     else:
         console.print(f'\n[bold]Next steps[/bold]')
         console.print(f'  1. [bold]memgit setup[/bold]         connect your AI tools')
         console.print(f'  2. [bold]memgit onboard[/bold]       seed memories for a project that has none')
     if offer:
         console.print(f'\n{offer}', soft_wrap=True)
+    # Said once, here, and nowhere else: the session digest never asks for anything.
+    console.print('\n[dim]memgit is free and open source. If it helps, a star on GitHub helps other '
+                  'developers find it: https://github.com/code4161/memgit[/dim]', soft_wrap=True)
 
 
 # ── add ───────────────────────────────────────────────────────────────────────
