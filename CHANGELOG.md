@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-16
+
+### Added
+- **Team rules.** A rule saved with share="org" now applies in every repository of the organisation: the action gate enforces it, it is listed among the rules that always apply, and its triggers refuse a matching command or file edit there too. Before, an organisation rule reached search and recall but never the gate. memgit rules list shows the rules in force; memgit rules add SLUG RULE writes one, with --path or --command for the calls it governs, --team to share it with the organisation and --remind to add it as context instead of refusing.
+- **A team guide.** memgit core set --team writes a core guide for the whole organisation. Every repository's session digest carries it, labelled as the team guide.
+- **Signed memory packs.** memgit pack install NAME installs a pack from memgit.dev/packs (safe-shipping, agent-hygiene and team-starter to start with). A pack is signed with Ed25519 and its key is pinned on first install, so a later version signed by another key is refused unless you pass --replace-key. Installed memories arrive unverified, under the pack's name, and never act as rules until you confirm them with memgit verify. memgit pack create, verify, show, list, search and remove cover the rest, and memgit pack keygen makes your own signing key. MEMGIT_PACK_INDEX points at another index.
+- **memgit bom**, a bill of materials for the memory behind a piece of work: which memories were shown to the agent (by search, recall or session resume) with their hash and source, which rules refused or annotated a call, and which packs were installed. --since sets the window, --format md, json or trailer (a commit trailer line).
+- **An opt-in install count.** memgit init asks once whether to count this install; the answer defaults to no and nothing is sent without a yes. A yes sends a random install id, the version and the install channel when you first run it, and at most once a week while the MCP server runs. No memory, path, project name or IP address is sent or stored. memgit count status, on and off change it at any time, and MEMGIT_NO_COUNT or DO_NOT_TRACK turns it off.
+- **npx -y memgit-mcp init** runs the whole setup in one command. init now suggests the safe-shipping pack and asks once for a GitHub star.
+
+### Changed
+- **The memgit cloud trial runs 14 days from signup, no card.** It used to start at the second machine.
+
 ## [0.21.0] - 2026-12-11
 
 ### Fixed
