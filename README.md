@@ -406,6 +406,13 @@ memgit core seed                  # draft a guide from this project's skills + r
 memgit core sync                  # deliver it into each AI host's own rules file (additive)
 memgit core show / edit           # view / curate the guide
 memgit core heal                  # self-repair a guide that has drifted
+memgit core set --team            # the team guide: shown in every repository of this repo's organisation
+
+# Rules the agent is held to
+memgit rules                      # rules that apply here: enforced ones first
+memgit rules add no-hand-migrations "generate migrations, never edit them" --path "migrations/*.sql"
+memgit rules add ... --team       # the same rule for every repository of the organisation
+memgit rules add ... --remind     # attach the rule to the call instead of refusing it
                                   # (a project's FIRST guide is created automatically
                                   #  once it holds 5+ memories — no command needed)
 

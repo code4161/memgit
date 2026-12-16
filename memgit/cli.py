@@ -356,6 +356,22 @@ def _core_slug(project: Optional[str]) -> str:
     return f'core-{project}' if project else 'core'
 
 
+def _team_org_or_exit(project: Optional[str]) -> str:
+    """The organisation (host/owner of the git remote) this project belongs to."""
+    from .project import org_of, repos_of
+    orgs = sorted({o for o in (org_of(r) for r in repos_of(project)) if o})
+    if not orgs:
+        err.print('[red]a team rule or guide needs a git repository with a remote here[/red] '
+                  '(the organisation is the host and owner of that remote, for example '
+                  'github.com/acme). Run this inside such a repository.')
+        sys.exit(1)
+    return orgs[0]
+
+
+def _team_core_slug(org: str) -> str:
+    return 'core-team-' + re.sub(r'[^a-z0-9]+', '-', org.lower()).strip('-')
+
+
 def _get_core(repo, project: Optional[str]) -> Optional[Mnemonic]:
     m = repo.get(_core_slug(project))
     return m if (m is not None and m.type_code == 'co') else None
@@ -388,7 +404,11 @@ def core_show():
               help='Guide text; omit or pass "-" to read stdin')
 @click.option('--rule', '-r', default='core operating guide',
               help='One-line label for the core memory')
-def core_set(body, rule):
+@click.option('--team', is_flag=True,
+              help="Save it as the team guide: shown in every repository of this "
+                   "repository's organisation (host and owner of its git remote), after "
+                   "each repository's own guide.")
+def core_set(body, rule, team):
     """Create or replace the current project's core operating guide."""
     repo = _require_repo()
     project = _current_project()
@@ -398,11 +418,19 @@ def core_set(body, rule):
     if not body:
         err.print('[red]empty core guide — nothing saved[/red]')
         sys.exit(1)
+    slug, extra = _core_slug(project), None
+    if team:
+        org = _team_org_or_exit(project)
+        slug, extra = _team_core_slug(org), {'SHARE': 'org'}
+        if rule == 'core operating guide':
+            rule = f'team guide for {org}'
     m = Mnemonic(
-        type_code='co', slug=_core_slug(project),
+        type_code='co', slug=slug,
         timestamp=datetime.now(timezone.utc),
         rule=rule, body=body, project=project, priority=2,
     )
+    if extra:
+        m.extra = extra
     repo.add(m)
     # Committed at once, like core heal and core edit. A staged guide was
     # refused by cloud sync ("not committed") and skipped by autosync, so the
@@ -4259,6 +4287,94 @@ def _hint_on():
     from .synchint import set_off
     set_off(repo.path, False)
     console.print('[green]cloud hint on[/green] for this store')
+
+
+# ── rules: what the agent may and may not do, per repository or per team ─────
+
+@cli.group('rules', invoke_without_command=True)
+@click.pass_context
+def _rules_group(ctx):
+    """Enforced rules: list them, or add one for this repository or the whole team.
+
+    A rule with --path or --command is checked on every matching tool call by the
+    PreToolUse gate (memgit setup hooks): a critical rule refuses the call and says why.
+    --team shares it with every repository of this repository's organisation.
+    """
+    if ctx.invoked_subcommand is None:
+        ctx.invoke(_rules_list)
+
+
+@_rules_group.command('list')
+@click.option('--all', 'show_all', is_flag=True, help='Include rules from every project.')
+def _rules_list(show_all):
+    """Rules that apply here: enforced ones first, then always-apply ones."""
+    from .links import filter_active
+    from .project import memory_affinity
+    repo = _require_repo()
+    project = _current_project()
+    rows = []
+    for m in filter_active(repo.list()):
+        if m.unverified or not (m.triggers or (m.priority == 3 and m.type_code in ('fb', 'cn'))):
+            continue
+        aff = memory_affinity(m, project) if project else 0
+        if not show_all and m.project and aff < 1:
+            continue
+        scope = ('team' if (m.extra or {}).get('SHARE') == 'org' else
+                 'global' if not m.project else 'repo')
+        if scope == 'team' and project and aff == 1:
+            scope = 'team (shared)'
+        how = 'refuses' if m.triggers and m.priority == 3 and m.type_code in ('fb', 'cn') else (
+              'reminds' if m.triggers else 'always shown')
+        rows.append((0 if m.triggers else 1, -m.priority, m.slug, scope, how, m))
+    if not rows:
+        console.print('[dim]no rules here yet. Add one: memgit rules add <slug> "<rule>" '
+                      '--path "migrations/*.sql" [--team][/dim]')
+        return
+    for _, _, slug, scope, how, m in sorted(rows):
+        trig = '; '.join(', '.join(f'{k} {v}' for k, v in tr.items() if k in ('path', 'command', 'cwd'))
+                         for tr in (m.triggers or []))
+        console.print(f'[bold]{slug}[/bold]  [dim]{scope} · {how}[/dim]')
+        console.print(f'  {m.rule}')
+        if trig:
+            console.print(f'  [dim]on: {trig}[/dim]')
+
+
+@_rules_group.command('add')
+@click.argument('slug')
+@click.argument('rule')
+@click.option('--path', 'paths', multiple=True, help='Glob of files the rule governs (Write/Edit).')
+@click.option('--command', 'commands', multiple=True, help='Regex of shell commands the rule governs.')
+@click.option('--why', '-w', default=None, help='Why the rule exists; shown with the refusal.')
+@click.option('--team', is_flag=True,
+              help="Share it with every repository of this repository's organisation.")
+@click.option('--remind', is_flag=True,
+              help='Remind instead of refusing: the call goes through with the rule attached.')
+def _rules_add(slug, rule, paths, commands, why, team, remind):
+    """Add or replace a rule. Without --path or --command it is always shown, not enforced."""
+    from .gate import validate_triggers
+    repo = _require_repo()
+    project = _current_project()
+    triggers, problems = validate_triggers([{'path': p} for p in paths] +
+                                           [{'command': c} for c in commands])
+    if problems:
+        err.print('[red]rule not saved:[/red] ' + '; '.join(problems))
+        sys.exit(1)
+    m = Mnemonic(type_code='cn', slug=slug, timestamp=datetime.now(timezone.utc), rule=rule,
+                 why=why, project=project, priority=2 if remind else 3)
+    if triggers:
+        m.triggers = triggers
+    org = None
+    if team:
+        org = _team_org_or_exit(project)
+        m.extra = {'SHARE': 'org'}
+    repo.add(m)
+    ck = repo.commit(message=f'rules: {slug}', trigger='explicit')
+    where = f'every repository under {org}' if org else (project or 'every project')
+    kind = ('refused' if triggers and not remind else 'reminded' if triggers else 'always shown')
+    console.print(f'[green]saved rule[/green] {slug}: {kind} in {where}'
+                  + (f'  [dim]checkpoint {ck[:8]}[/dim]' if ck else ''))
+    if triggers and not (Path.home() / '.claude' / 'settings.json').exists():
+        console.print('[dim]Enforcement runs in the Claude Code hook: memgit setup hooks.[/dim]')
 
 
 # ── opt-in install count ──────────────────────────────────────────────────────

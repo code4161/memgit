@@ -5,6 +5,7 @@ Found 2026-12-16: share="org" reached recall, but the action gate, the always-ap
 the core guide were scoped by project alone, so a team lead's rule was shown to teammates'
 agents in other repositories and never enforced there."""
 from datetime import datetime, timezone
+from pathlib import Path
 
 from memgit import gate
 from memgit.models import Mnemonic
@@ -79,3 +80,40 @@ def test_the_team_guide_reaches_other_repositories_after_their_own(tmp_path):
     api_core = repo.resume_context(project=api)['core_memories']
     assert [c['slug'] for c in api_core] == ['api-guide', 'team-guide']
     assert repo.resume_context(project=blog)['core_memories'] == []
+
+
+def test_rules_add_team_and_list_from_another_repository(tmp_path, monkeypatch):
+    import os
+    from click.testing import CliRunner
+    from memgit.cli import cli
+    store = os.environ['MEMGIT_STORE']
+    repo = Repository.init(Path(store))
+    api = checkout(tmp_path, 'b/work/api', remote='git@github.com:acme/api.git')
+    web = checkout(tmp_path, 'a/code/web', remote='https://github.com/acme/web.git')
+    r = CliRunner()
+    monkeypatch.chdir(api)
+    out = r.invoke(cli, ['rules', 'add', 'team-no-hand-migrations', 'never edit a migration by hand',
+                         '--path', 'migrations/*.sql', '--team']).output
+    out = ' '.join(out.split())
+    assert 'refused in every repository under github.com/acme' in out
+    out = r.invoke(cli, ['core', 'set', '--team', '-b', 'Team guide: make check before push.']).output
+    assert 'core-team-github-com-acme' in out
+    monkeypatch.chdir(web)
+    listed = ' '.join(r.invoke(cli, ['rules']).output.split())
+    assert 'team-no-hand-migrations' in listed and 'team (shared)' in listed and 'refuses' in listed
+    rows = gate.read_trigger_cache(repo)
+    assert gate.matching_rules(rows, *call('migrations/1.sql'), project=detect_project(web))
+    core = repo.resume_context(project=detect_project(web))['core_memories']
+    assert [c['slug'] for c in core] == ['core-team-github-com-acme']
+
+
+def test_team_needs_a_remote(tmp_path, monkeypatch):
+    import os
+    from click.testing import CliRunner
+    from memgit.cli import cli
+    Repository.init(Path(os.environ['MEMGIT_STORE']))
+    bare = tmp_path / 'scratch'
+    bare.mkdir()
+    monkeypatch.chdir(bare)
+    res = CliRunner().invoke(cli, ['rules', 'add', 'x-rule', 'a rule', '--path', '*.sql', '--team'])
+    assert res.exit_code == 1 and 'needs a git repository with a remote' in ' '.join(res.output.split())
