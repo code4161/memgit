@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.22.1] - 2026-12-16
+
+### Fixed
+- **A killed write can no longer leave a store that points at an empty object** (issue 1, reported with a reproduction by wsrwang-pixel). Objects are now written to a temporary file, flushed to disk and renamed into place, so an object is either complete or absent. An existing empty or unreadable object is rewritten instead of trusted. A commit whose state matches HEAD now repairs HEAD's state object if it was left empty, and a commit over an unreadable HEAD state still lands instead of failing on every save.
+- **memgit fsck reads objects instead of only finding them.** It used to report a clean store with a 0-byte state behind HEAD. --full reads every checkpoint on the thread and its state; --repair rebuilds a damaged state from the current index when the index hashes to that same state, and removes leftover temporary files.
+- **Saves are faster on large stores** (issue 2). The memory a save writes now goes straight into the object cache, so the corpus snapshot is no longer rewritten on every save; a commit writes the index it already holds instead of re-reading the state it just wrote; the save path reads the cached memories without copying each one; and the conflict checks keep each memory's tokens and tags by content hash. Measured with benchmarks/bench_memgit.py on an Apple silicon Mac: a save takes 4.6 ms at 1,000 memories (was 11.6) and 18.1 ms at 5,000 (was 58). Search is unchanged.
+- **The Chocolatey package installs.** Its install script stopped on pip's harmless notices under Windows PowerShell, so the community verifier failed every version since 0.18.1. pip is now judged by its exit code.
+- **memgit pro activate pins Polar's API version** (Polar-Version 2026-10), so the licence check keeps working when Polar moves unversioned requests to a new version on 11 January 2027.
+
 ## [0.22.0] - 2026-12-16
 
 ### Added

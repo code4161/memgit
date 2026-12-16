@@ -1,35 +1,35 @@
 {
- "memgit_version": "0.21.0",
+ "memgit_version": "0.22.1",
  "python": "3.13.7",
  "machine": "Darwin arm64",
- "date": "2026-12-11",
+ "date": "2026-12-16",
  "method": "Reproducible memgit benchmark: the same code path the MCP tools use (handle_tool), on a",
  "sizes": [
   {
    "memories": 100,
-   "save_ms_median": 2.92,
-   "save_ms_p95": 3.73,
-   "search_ms_median": 1.04,
-   "search_ms_p95": 1.31,
+   "save_ms_median": 2.11,
+   "save_ms_p95": 3.05,
+   "search_ms_median": 1.08,
+   "search_ms_p95": 2.72,
    "resume_tokens": 494,
    "model_tokens_to_save": 0
   },
   {
    "memories": 1000,
-   "save_ms_median": 11.59,
-   "save_ms_p95": 20.22,
-   "search_ms_median": 7.24,
-   "search_ms_p95": 8.1,
+   "save_ms_median": 4.59,
+   "save_ms_p95": 7.3,
+   "search_ms_median": 7.08,
+   "search_ms_p95": 14.29,
    "resume_tokens": 510,
    "model_tokens_to_save": 0
   },
   {
    "memories": 5000,
-   "save_ms_median": 58.02,
-   "save_ms_p95": 101.05,
-   "search_ms_median": 37.71,
-   "search_ms_p95": 59.54,
-   "resume_tokens": 510,
+   "save_ms_median": 18.08,
+   "save_ms_p95": 33.3,
+   "search_ms_median": 35.23,
+   "search_ms_p95": 65.96,
+   "resume_tokens": 518,
    "model_tokens_to_save": 0
   }
  ]

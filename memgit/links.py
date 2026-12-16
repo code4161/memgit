@@ -128,6 +128,26 @@ def validate_relations(slug: str, supersedes, related,
     return sup_list, rel_list, warnings
 
 
+#: Token sets per (memory SHA, kind). Every save compared the new memory with every
+#: stored one and re-tokenized each of them (issue 2). Content-addressed, so a key never
+#: goes stale; bounded like the scorer's cache.
+_TOK_CACHE: dict[tuple[str, str], object] = {}
+_TOK_CACHE_MAX = 40000
+
+
+def _cached_tokens(m, kind: str, make):
+    sha = getattr(m, 'sha', None)
+    if not sha:
+        return make()
+    key = (sha, kind)
+    hit = _TOK_CACHE.get(key)
+    if hit is None:
+        if len(_TOK_CACHE) >= _TOK_CACHE_MAX:
+            _TOK_CACHE.clear()
+        hit = _TOK_CACHE[key] = make()
+    return hit
+
+
 def find_conflicts(new_m, existing: list[Mnemonic], scope_project=None,
                    min_overlap: float = 0.45, top_k: int = 3) -> list[tuple[str, float]]:
     """Live memories that likely DUPLICATE or CONFLICT with `new_m`.
@@ -163,11 +183,12 @@ def find_conflicts(new_m, existing: list[Mnemonic], scope_project=None,
             continue
         if scope_project and m.project and project_affinity(m.project, scope_project) < 1:
             continue
-        m_tags = {t.strip().lower() for t in (m.tags or []) if t.strip()}
+        m_tags = _cached_tokens(m, 'tags', lambda: frozenset(
+            t.strip().lower() for t in (m.tags or []) if t.strip()))
         # materiality: when both carry tags, require a shared topic
         if new_tags and m_tags and not (new_tags & m_tags):
             continue
-        m_tokens = set(_tokenize(m.rule or ''))
+        m_tokens = _cached_tokens(m, 'rule', lambda: frozenset(_tokenize(m.rule or '')))
         if not m_tokens:
             continue
         union = len(new_tokens | m_tokens)
@@ -223,7 +244,7 @@ def nearest_rule(new_m, existing: list[Mnemonic], scope_project=None,
     def toks(m):
         return _tokenize((m.rule or '') + ' ' + (m.when or ''))
 
-    docs = {m.slug: toks(m) for m in pool}
+    docs = {m.slug: _cached_tokens(m, 'rule_when', lambda m=m: tuple(toks(m))) for m in pool}
     new_toks = toks(new_m)
     if not new_toks:
         return None

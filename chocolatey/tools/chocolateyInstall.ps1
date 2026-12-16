@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 
 # Install memgit via pip
-$pipArgs = @('install', 'memgit==0.22.0', '--upgrade', '--disable-pip-version-check',
+$pipArgs = @('install', 'memgit==0.22.1', '--upgrade', '--disable-pip-version-check',
              '--no-warn-script-location', '--no-input')
 
 # Try pip3 first, then pip
@@ -15,7 +15,7 @@ if (-not $pip) {
 
 Write-Host "Installing memgit via pip..."
 # pip writes notices to stderr even when it succeeds. Under 'Stop', Windows PowerShell 5.1 turns
-# that stderr into a terminating error, which failed the Chocolatey verifier on 0.18.1 to 0.22.0
+# that stderr into a terminating error, which failed the Chocolatey verifier on 0.18.1 to 0.22.1
 # after a complete install. Judge pip by its exit code instead.
 $ErrorActionPreference = 'Continue'
 & $pip.Source @pipArgs 2>&1 | ForEach-Object { Write-Host "$_" }

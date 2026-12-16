@@ -141,6 +141,10 @@ def _looks_injected(m: Mnemonic) -> bool:
         _INJECTION_BY_SHA[m.sha] = hit
     return hit
 
+#: Parsed TOON_INDEX per path, keyed by the file's stamp (see Repository.get_index).
+_INDEX_CACHE: dict[str, tuple[tuple, dict[str, str]]] = {}
+
+
 class Repository:
     """A memgit repository rooted at `.memgit/`."""
 
@@ -382,10 +386,18 @@ class Repository:
     # ── TOON_INDEX (staging area) ─────────────────────────────────────────────
 
     def get_index(self) -> dict[str, str]:
-        """Load TOON_INDEX → {slug: mnem_sha}."""
+        """Load TOON_INDEX → {slug: mnem_sha}. The parse is kept per file stamp (inode,
+        mtime, size): a save read the index five times (issue 2). Any write, by this process
+        or another, changes the stamp; the caller gets its own copy."""
         idx_path = self.path / 'TOON_INDEX'
-        if not idx_path.exists():
+        try:
+            st = idx_path.stat()
+        except FileNotFoundError:
             return {}
+        stamp = (str(idx_path), st.st_ino, st.st_mtime_ns, st.st_size)
+        hit = _INDEX_CACHE.get(stamp[0])
+        if hit and hit[0] == stamp:
+            return dict(hit[1])
         result: dict[str, str] = {}
         for line in idx_path.read_text().splitlines():
             line = line.strip()
@@ -396,6 +408,7 @@ class Repository:
             parts = line.rsplit(None, 1)
             if len(parts) == 2:
                 result[parts[0]] = parts[1]
+        _INDEX_CACHE[stamp[0]] = (stamp, dict(result))
         return result
 
     def get_index_base(self) -> Optional[str]:
@@ -430,6 +443,7 @@ class Repository:
         ]
         for slug in sorted(index):
             lines.append(f'{slug} {index[slug]}')
+        _INDEX_CACHE.pop(str(self.path / 'TOON_INDEX'), None)
         (self.path / 'TOON_INDEX').write_text('\n'.join(lines) + '\n')
 
     def _rebuild_index(self):
@@ -585,11 +599,15 @@ class Repository:
             except (OSError, UnboundLocalError):
                 pass
 
-    def list(self) -> list[Mnemonic]:
+    def list(self, shared: bool = False) -> list[Mnemonic]:
         """Every memory in the index, with local trust applied.
 
         Costs a pass over the whole store, so a caller that needs it twice in
         one operation should list once and pass the result along.
+
+        shared=True hands out the cached instances without a per-memory copy, for
+        read-only callers on the save path (issue 2). A memory that local trust marks
+        unverified is still copied first, so the cache never changes.
         """
         index = self.get_index()
         shas = set(index.values())
@@ -601,9 +619,10 @@ class Repository:
         else:
             missed = []
         result = []
+        read = self.store.read_mnemonic_shared if shared else self.store.read_mnemonic
         for slug, sha in index.items():
             try:
-                result.append(self.store.read_mnemonic(sha))
+                result.append(read(sha))
             except Exception:
                 pass
         # Rewrite the pool when it did not supply everything this load needed,
@@ -612,7 +631,14 @@ class Repository:
             self._write_snapshot(result)
         # After the snapshot, so the pool keeps each memory as stored.
         trusted = self._trusted_shas()
-        result = [self._apply_local_trust(m, trusted) for m in result]
+        if shared:
+            from .store import _clone
+            result = [self._apply_local_trust(_clone(m), trusted)
+                      if (not m.unverified and _looks_injected(m)
+                          and not (m.sha and m.sha in trusted)) else m
+                      for m in result]
+        else:
+            result = [self._apply_local_trust(m, trusted) for m in result]
         from .project import learn_repos
         learn_repos(result)
         return result
@@ -736,12 +762,20 @@ class Repository:
         if head_now:
             old_ck = self.store.read_checkpoint(head_now)
             if old_ck.mindstate_sha == new_ms_sha:
+                # Same state as HEAD. Rewrite its object if a killed write left it empty
+                # (code4161/memgit#1); a stat when it is healthy.
+                self.store.write_mindstate(new_ms)
                 if merged_note:
                     # Merge resolved to exactly HEAD's state — adopt it so the
                     # index base is fresh and status reads clean.
                     self._rebuild_index()
                 return None  # nothing changed
-            old_ms = self.store.read_mindstate(old_ck.mindstate_sha)
+            try:
+                old_ms = self.store.read_mindstate(old_ck.mindstate_sha)
+            except (OSError, EOFError, ValueError, UnicodeDecodeError, AssertionError):
+                # HEAD's state object is unreadable (code4161/memgit#1). Commit anyway, so
+                # the store moves on to a readable state; the diff counts everything as added.
+                old_ms = MindState(timestamp=now, entries=[])
         else:
             old_ms = MindState(timestamp=now, entries=[])
 
@@ -789,7 +823,9 @@ class Repository:
         ck_sha = self.store.write_checkpoint(ck)
         thread = self.current_thread()
         self._set_ref(thread, ck_sha)
-        self._rebuild_index()
+        # The new HEAD's state is exactly these entries; writing them saves re-reading the
+        # object just written (issue 2).
+        self._write_index({e.slug: e.mnem_sha for e in entries})
 
         # Incremental chain-count update — O(1) instead of a history walk
         from .toon import format_ts
@@ -806,7 +842,7 @@ class Repository:
         # commit time so the per-tool-call hook never has to load the store.
         # Both caches read the same listing, so the store is walked once.
         try:
-            listed = self.list()
+            listed = self.list(shared=True)
         except Exception:
             listed = None
         from .links import write_tagmap
@@ -1139,16 +1175,62 @@ class Repository:
 
     # ── Integrity ─────────────────────────────────────────────────────────────
 
-    def fsck(self, rebuild_index: bool = False) -> list[str]:
-        """Verify repository integrity. Returns list of error messages."""
+    def fsck(self, rebuild_index: bool = False, full: bool = False,
+             repair: bool = False) -> list[str]:
+        """Verify repository integrity by READING objects, not only finding them: a 0-byte
+        object exists and cannot be read (code4161/memgit#1). Checks every indexed memory,
+        HEAD's checkpoint and its state, and with full=True every checkpoint on the thread
+        and its state. repair=True rewrites an unreadable state object from the current
+        index when the index hashes to that same state (content addressed, so the rewrite
+        is byte-for-byte the lost object), and removes leftover temporary files.
+        Returns the errors that remain."""
         errors = []
         index = self.get_index()
         for slug, sha in index.items():
             if not self.store.exists(sha):
                 errors.append(f'MISSING mnemonic object: {slug} → {sha[:8]}')
+            elif not self.store.readable(sha):
+                errors.append(f'UNREADABLE mnemonic object: {slug} → {sha[:8]}')
         head = self.head_sha()
-        if head and not self.store.exists(head):
-            errors.append(f'MISSING HEAD checkpoint: {head[:8]}')
+        rebuilt = None
+        if repair:
+            entries = [MindStateEntry(slug=s, mnem_sha=h) for s, h in index.items()]
+            rebuilt = MindState(timestamp=datetime.now(timezone.utc), entries=entries)
+            tmpdir = self.store.root / 'tmp'
+            if tmpdir.exists():
+                for t in tmpdir.glob('*.tmp'):
+                    try:
+                        t.unlink()
+                    except OSError:
+                        pass
+        sha = head
+        seen = 0
+        while sha:
+            label = 'HEAD checkpoint' if sha == head else 'checkpoint'
+            if not self.store.exists(sha):
+                errors.append(f'MISSING {label}: {sha[:8]}')
+                break
+            try:
+                ck = self.store.read_checkpoint(sha)
+            except (OSError, EOFError, ValueError, UnicodeDecodeError, AssertionError):
+                errors.append(f'UNREADABLE {label}: {sha[:8]}')
+                break
+            ms_sha = ck.mindstate_sha
+            if not self.store.readable(ms_sha):
+                fixed = False
+                if rebuilt is not None and self.store.mindstate_sha(rebuilt) == ms_sha:
+                    self.store._obj_path(ms_sha).unlink(missing_ok=True)
+                    self.store.write_mindstate(rebuilt)
+                    fixed = self.store.readable(ms_sha)
+                if not fixed:
+                    what = 'MISSING' if not self.store.exists(ms_sha) else 'UNREADABLE'
+                    errors.append(f'{what} state {ms_sha[:8]} of {label} {sha[:8]}'
+                                  + ('' if repair else ' (memgit fsck --repair rebuilds it when '
+                                     'the current index matches that state)'))
+            seen += 1
+            if not full:
+                break
+            sha = ck.parent_sha
         if rebuild_index:
             self._rebuild_index()
         return errors

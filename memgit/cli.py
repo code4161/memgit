@@ -1734,11 +1734,14 @@ def export(slug, fmt):
 
 @cli.command()
 @click.option('--rebuild-index', is_flag=True, help='Rebuild TOON_INDEX from HEAD')
-def fsck(rebuild_index):
-    """Verify repository integrity."""
+@click.option('--full', is_flag=True, help='Read every checkpoint on the thread and its state, not only HEAD')
+@click.option('--repair', is_flag=True,
+              help='Rewrite an unreadable state object from the current index when it matches')
+def fsck(rebuild_index, full, repair):
+    """Verify repository integrity: every memory, checkpoint and state is read, not only found."""
     repo = _require_repo()
     console.print('Checking…')
-    errors = repo.fsck(rebuild_index=rebuild_index)
+    errors = repo.fsck(rebuild_index=rebuild_index, full=full, repair=repair)
     index = repo.get_index()
     if errors:
         for e in errors:
@@ -1746,6 +1749,7 @@ def fsck(rebuild_index):
         sys.exit(1)
     else:
         console.print(f'[green]OK[/green] — {len(index)} objects verified'
+                      + (', full history read' if full else '')
                       + (', index rebuilt' if rebuild_index else ''))
 
 

@@ -1039,7 +1039,7 @@ async def handle_tool(repo: Repository, name: str, arguments: dict[str, Any], *,
                               known_projects)
         quarantined = False
         folded_from = None
-        all_mems = repo.list()
+        all_mems = repo.list(shared=True)   # read-only below; no per-memory copies
         if "project" in arguments:
             project = (arguments.get("project") or "").strip() or None
             # An explicit label is a free string the calling agent typed.

@@ -14,6 +14,7 @@ import copy
 import gzip
 import hashlib
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Union
@@ -64,6 +65,20 @@ def object_cache() -> dict[str, Mnemonic]:
 def clear_object_cache() -> None:
     """Drop the parsed-object cache (tests, and after a bulk rewrite)."""
     _OBJECT_CACHE.clear()
+    _MS_CACHE.clear()
+
+
+#: Parsed MindStates by SHA. A commit reads HEAD's state, which is the state the previous
+#: commit just wrote; parsing it again cost a full pass over the store per save (issue 2).
+#: Content-addressed, so an entry never goes stale. Small: only recent heads are reused.
+_MS_CACHE: dict[str, MindState] = {}
+_MS_CACHE_MAX = 8
+
+
+def _remember_ms(sha: str, ms: MindState) -> None:
+    if len(_MS_CACHE) >= _MS_CACHE_MAX:
+        _MS_CACHE.pop(next(iter(_MS_CACHE)))
+    _MS_CACHE[sha] = MindState(timestamp=ms.timestamp, entries=list(ms.entries), sha=sha)
 
 
 class ObjectStore:
@@ -98,12 +113,44 @@ class ObjectStore:
         return matches[0] if len(matches) == 1 else None
 
     def _write(self, sha: str, type_name: str, toon_content: str, compresslevel: int = 9):
+        """Write an object atomically. A content-addressed object that already exists is kept
+        only if it is non-empty: a write killed part-way used to leave a 0-byte file at the
+        final path, and every later write of the same content skipped it, so a checkpoint
+        could point at an object nobody can read (code4161/memgit#1). The bytes now go to a
+        temporary file in the same store, are flushed to disk, and are renamed into place,
+        so the final path is either absent or complete."""
         path = self._obj_path(sha)
-        if path.exists():
-            return  # content-addressed: same SHA = same content
+        try:
+            if path.stat().st_size > 0:
+                return  # content-addressed: same SHA = same content
+        except FileNotFoundError:
+            pass
         path.parent.mkdir(parents=True, exist_ok=True)
-        with gzip.open(path, 'wt', encoding='utf-8', compresslevel=compresslevel) as f:
-            f.write(f'{type_name}\n{toon_content}')
+        tmpdir = self.root / 'tmp'
+        tmpdir.mkdir(parents=True, exist_ok=True)
+        tmp = tmpdir / f'{sha}.{os.getpid()}.tmp'
+        try:
+            with open(tmp, 'wb') as raw:
+                with gzip.GzipFile(fileobj=raw, mode='wb', compresslevel=compresslevel,
+                                   filename='', mtime=0) as gz:
+                    gz.write(f'{type_name}\n{toon_content}'.encode('utf-8'))
+                raw.flush()
+                os.fsync(raw.fileno())
+            os.replace(tmp, path)
+        finally:
+            try:
+                tmp.unlink()
+            except FileNotFoundError:
+                pass
+
+    def readable(self, sha: str) -> bool:
+        """True when the object exists, decompresses and has a type line. fsck uses this;
+        exists() alone reported a store with a 0-byte object as clean."""
+        try:
+            self._read(sha)
+            return True
+        except (OSError, EOFError, ValueError, UnicodeDecodeError):
+            return False
 
     def _read(self, sha: str) -> tuple[str, str]:
         path = self._obj_path(sha)
@@ -134,7 +181,24 @@ class ObjectStore:
         m.sha = sha
         canonical = serialize_mnemonic(m, canonical=True)
         self._write(sha, 'mnem', canonical)
+        # Write-through: cache the memory as a reader would parse it, so the listing right
+        # after a save does not see it as cold and rewrite the corpus snapshot (issue 2).
+        objs = parse_toon(canonical)
+        if objs and isinstance(objs[0], Mnemonic):
+            objs[0].sha = sha
+            if len(_OBJECT_CACHE) >= _OBJECT_CACHE_MAX:
+                _OBJECT_CACHE.clear()
+            _OBJECT_CACHE[sha] = objs[0]
         return sha
+
+    def read_mnemonic_shared(self, sha: str) -> Mnemonic:
+        """The cached instance itself, for read-only callers that walk the whole store on
+        every save (tag map, trigger cache, conflict checks). Never mutate the result."""
+        hit = _OBJECT_CACHE.get(sha)
+        if hit is not None:
+            return hit
+        self.read_mnemonic(sha)
+        return _OBJECT_CACHE.get(sha) or self.read_mnemonic(sha)
 
     def read_mnemonic(self, sha: str) -> Mnemonic:
         hit = _OBJECT_CACHE.get(sha)
@@ -170,10 +234,16 @@ class ObjectStore:
         sha = self.mindstate_sha(ms)
         ms.sha = sha
         toon = serialize_mindstate(ms)
-        self._write(sha, 'ms', toon)
+        # Level 1, as pulled states are written: a state lists every memory and is rewritten
+        # on every commit, and level 9 spent most of that write compressing (issue 2).
+        self._write(sha, 'ms', toon, compresslevel=1)
+        _remember_ms(sha, ms)
         return sha
 
     def read_mindstate(self, sha: str) -> MindState:
+        hit = _MS_CACHE.get(sha)
+        if hit is not None:
+            return MindState(timestamp=hit.timestamp, entries=list(hit.entries), sha=sha)
         type_name, content = self._read(sha)
         assert type_name == 'ms', f'Expected ms, got {type_name}'
         objs = parse_toon(content)
@@ -182,7 +252,8 @@ class ObjectStore:
         ms = objs[0]
         assert isinstance(ms, MindState), f'Expected MindState, got {type(ms)}'
         ms.sha = sha
-        return ms
+        _remember_ms(sha, ms)
+        return MindState(timestamp=ms.timestamp, entries=list(ms.entries), sha=sha)
 
     # ── Checkpoint ────────────────────────────────────────────────────────────
 
