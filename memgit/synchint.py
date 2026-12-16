@@ -37,9 +37,9 @@ OFFER = 'memgit cloud signup'
 #: What sync gives, said once in every offer. True of the product: memories are
 #: encrypted on the device before they leave it (memgit/cloud).
 BENEFIT = 'end-to-end encrypted'
-#: The trial rule as the API applies it (memgit-cloud PROTOCOL.md 4a): the 14 days
-#: start when a second machine or a teammate joins, and no card is asked for.
-TERMS = '14-day trial starts when a second machine or a teammate joins, no card'
+#: The trial rule as the API applies it (memgit-cloud PROTOCOL.md 4a): since 2026-12-16
+#: the 14 days run from signup, and no card is asked for.
+TERMS = '14-day free trial from signup, no card'
 #: The opt-in email sequence, offered beside the sync line. Nothing is sent unless the
 #: user runs the command with their address.
 TIPS = 'Setup tips by email: memgit tips <your email>.'

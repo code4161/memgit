@@ -19,6 +19,12 @@ def _isolated_store(tmp_path, monkeypatch):
     # The change watcher opens a held request to the cloud; tests that want it
     # turn it back on and fake the API.
     monkeypatch.setenv('MEMGIT_WATCH', '0')
+    # The opt-in install count keeps its answer under MEMGIT_HOME and posts to the
+    # cloud API; tests get their own home and an unroutable API so nothing leaves.
+    monkeypatch.setenv('MEMGIT_HOME', str(tmp_path / 'memgit-home'))
+    monkeypatch.setenv('MEMGIT_CLOUD_API', 'http://127.0.0.1:9')
+    monkeypatch.delenv('MEMGIT_NO_COUNT', raising=False)
+    monkeypatch.delenv('DO_NOT_TRACK', raising=False)
     # Repository identities are remembered per process (project.py); a label
     # learned by one test must never join labels in another.
     from memgit import project

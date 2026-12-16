@@ -281,9 +281,9 @@ def _finish_setup(ctx, new_account: bool, invite: str | None = None) -> None:
 def trial_line(user: dict) -> str:
     """One factual sentence about the trial dates, from the server's user object.
 
-    Since 2026-11-11 the server starts the trial at the second machine or the first
-    teammate, so trial_ends_at is null on a new account; before that the account was
-    created with an end date. Both are worded from what the server sent.
+    Since 2026-12-16 the server starts the trial at signup, so a new account has an end
+    date. Accounts from 2026-11-11 to 2026-12-16 may still have a null trial_ends_at until
+    a second machine or a teammate starts it. Both are worded from what the server sent.
     """
     import datetime as dt
 

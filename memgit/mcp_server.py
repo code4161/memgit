@@ -1426,6 +1426,11 @@ def run_server(store_path: Path | None = None) -> None:
     _require_compatible_sdk()
     _original_ppid = os.getppid()
     _startup_project = _detect_project()
+    try:
+        from . import count
+        count.maybe_active()     # opt-in only; a daemon thread, never blocks the server
+    except Exception:
+        pass
 
     server = Server(
         "memgit",

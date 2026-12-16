@@ -62,7 +62,7 @@ memgit cloud login        # on every other machine
 
 Every save goes up in the background and other machines' memories arrive at session start and while you work. The server stores ciphertext only; the passphrase never leaves your machine. Free for 14 days with no card, then $12 a month or $99 a year. The local engine, the store, the MCP server and every command are MIT and never gated, and a lapsed plan never locks your data: it stays on your machine, readable and exportable.
 
-Until a store is connected, memgit may show one line about this, decided on your machine and sent nowhere: when the store is created, when the store reaches 50 and 250 memories, when it is opened on a second machine, when memgit setup connects a second AI tool, and after an export or a backup, each at most once, for example "214 memories are on this machine. memgit cloud signup puts the same memory on your other machines and your teammates', end-to-end encrypted (14-day trial starts when a second machine or a teammate joins, no card). Setup tips by email: memgit tips <your email>." Turn it off with `memgit cloud hint off` or `MEMGIT_NO_SYNC_HINT=1`.
+Until a store is connected, memgit may show one line about this, decided on your machine and sent nowhere: when the store is created, when the store reaches 50 and 250 memories, when it is opened on a second machine, when memgit setup connects a second AI tool, and after an export or a backup, each at most once, for example "214 memories are on this machine. memgit cloud signup puts the same memory on your other machines and your teammates', end-to-end encrypted (14-day free trial from signup, no card). Setup tips by email: memgit tips <your email>." Turn it off with `memgit cloud hint off` or `MEMGIT_NO_SYNC_HINT=1`.
 
 `memgit tips you@example.com` asks memgit.dev for four short setup emails over ten days. It sends that address and nothing else; memgit.dev emails a confirmation link first, and every tip has a one-click unsubscribe link.
 
@@ -72,9 +72,12 @@ Until a store is connected, memgit may show one line about this, decided on your
 memgit fsck                                   # every object verified by SHA-256
 memgit stats                                  # what your context costs with and without memgit, measured on your store
 memgit cloud auto status                      # whether anything leaves this machine, and when it last did
+memgit count                                  # whether this install is counted
 ```
 
-With no cloud login and no licence key, memgit talks to nothing.
+With no cloud login, no licence key and no yes to the install count, memgit talks to nothing.
+
+The install count is asked once at `memgit init`, and the answer is no unless you type yes. With a yes, memgit sends a random id made on your machine, its version and how it was installed, once then and at most once a week after: no memory, path, project or account. `memgit count off`, `MEMGIT_NO_COUNT=1` or `DO_NOT_TRACK=1` stops it.
 
 ---
 
@@ -504,13 +507,13 @@ reads. The list cannot drift away from the code.
 
 memgit reads these and nothing else. It writes none of them. None of them turn
 network access on: the cloud endpoints are overrides for a sync you have already
-opted into with `memgit cloud login`, and with no licence and no cloud login,
-memgit talks to nothing.
+opted into with `memgit cloud login`, and with no licence, no cloud login and
+no yes to the install count, memgit talks to nothing.
 
 | | Variable | What memgit does with it |
 |---|---|---|
 | Store and state | `MEMGIT_STORE` | Absolute path to the memory store. When set it is the ONLY candidate — an explicit store never silently falls back to another one. |
-|  | `MEMGIT_HOME` | Base directory for memgit's per-person state, currently the licence file (default ~/.memgit, mode 0600). |
+|  | `MEMGIT_HOME` | Base directory for memgit's per-person state: the licence file and the install-count answer (default ~/.memgit). |
 |  | `MEMGIT_PROJECT` | Forces the project label instead of detecting it from the working directory. |
 | Attribution | `MEMGIT_AUTHOR` | Explicit author stamped on checkpoints, for multi-agent jobs where several writers share one machine account. Wins over MEMGIT_CLIENT. |
 |  | `MEMGIT_CLIENT` | The host that launched this process (claude-code, cursor, ...), stamped into checkpoints so a memory says where it came from. |
@@ -532,6 +535,7 @@ memgit talks to nothing.
 |  | `MEMGIT_AUTOSYNC_WAIT` | Seconds a session start waits for the fetch from memgit cloud before rendering the digest (default 3). 0 never waits. |
 |  | `MEMGIT_TIPS_URL` | Where memgit tips posts the address (default https://memgit.dev/api/tips). For tests and self-hosted copies of the site. |
 |  | `MEMGIT_REF` | A short tag sent once with memgit cloud signup so we know which guide or link brought you (for example guide-teams). Optional; nothing else is sent. |
+|  | `MEMGIT_NO_COUNT` | Set to 1/true/yes to never ask about, and never send, the opt-in install count, whatever was answered before. DO_NOT_TRACK=1 does the same. |
 |  | `MEMGIT_NO_SYNC_HINT` | Set to 1/true/yes to never show the one-line memgit cloud offer in the session digest, after memgit init, after memgit setup connects a second AI tool, and after export or backup. The offer is decided from the store alone and sends nothing. |
 | Tuning | `MEMGIT_LOCK_TIMEOUT` | Seconds a writer waits for the store lock before giving up (default 10). |
 |  | `MEMGIT_IDLE_EVICT_SECONDS` | Idle seconds before the MCP server drops its in-memory caches while staying connected (default 900). |

@@ -23,8 +23,8 @@ KNOWN_ENV_VARS: dict[str, str] = {
         '— an explicit store never silently falls back to another one.'
     ),
     'MEMGIT_HOME': (
-        "Base directory for memgit's per-person state, currently the licence "
-        'file (default ~/.memgit, mode 0600).'
+        "Base directory for memgit's per-person state: the licence file and the "
+        'install-count answer (default ~/.memgit).'
     ),
     'MEMGIT_PROJECT': (
         'Forces the project label instead of detecting it from the working '
@@ -87,6 +87,10 @@ KNOWN_ENV_VARS: dict[str, str] = {
     'MEMGIT_REF': (
         'A short tag sent once with memgit cloud signup so we know which guide or link brought '
         'you (for example guide-teams). Optional; nothing else is sent.'
+    ),
+    'MEMGIT_NO_COUNT': (
+        'Set to 1/true/yes to never ask about, and never send, the opt-in install '
+        'count, whatever was answered before. DO_NOT_TRACK=1 does the same.'
     ),
     'MEMGIT_NO_SYNC_HINT': (
         'Set to 1/true/yes to never show the one-line memgit cloud offer in the '

@@ -188,6 +188,11 @@ def init(ctx, directory, yes, no_setup):
     _record_setup_tools()
     _SETUP_CONNECTED.clear()
     try:
+        from . import count
+        count.ask(console)
+    except Exception:   # the question is never a reason for init to fail
+        pass
+    try:
         from .synchint import show_for_event
         offer = show_for_event(repo.path, len(repo.list()), 'init')
     except Exception:
@@ -4252,6 +4257,51 @@ def _hint_on():
     from .synchint import set_off
     set_off(repo.path, False)
     console.print('[green]cloud hint on[/green] for this store')
+
+
+# ── opt-in install count ──────────────────────────────────────────────────────
+
+@cli.group('count', invoke_without_command=True)
+@click.pass_context
+def _count_group(ctx):
+    """Opt-in install count: status, on, off.
+
+    With a yes, memgit sends a random id made on this machine, its version and how it was
+    installed: once, then at most once a week. No memory, path, project or account.
+    MEMGIT_NO_COUNT=1 or DO_NOT_TRACK=1 turns it off whatever was answered.
+    """
+    if ctx.invoked_subcommand is None:
+        ctx.invoke(_count_status)
+
+
+@_count_group.command('status')
+def _count_status():
+    """Whether this machine is counted."""
+    from . import count
+    if count.disabled_by_env():
+        console.print('install count: off (MEMGIT_NO_COUNT or DO_NOT_TRACK is set)')
+    elif count.enabled():
+        console.print('install count: on (memgit count off stops it)')
+    elif count.answered():
+        console.print('install count: off (memgit count on turns it on)')
+    else:
+        console.print('install count: off, not asked yet (memgit count on turns it on)')
+
+
+@_count_group.command('on')
+def _count_on():
+    """Count this install."""
+    from . import count
+    count.set_answer(True, wait=True)
+    console.print('[green]install count on[/green]')
+
+
+@_count_group.command('off')
+def _count_off():
+    """Stop counting this install. Nothing more is sent."""
+    from . import count
+    count.set_answer(False)
+    console.print('[yellow]install count off[/yellow]')
 
 
 # ── cloud (E2E-encrypted team sync — optional extra) ──────────────────────────

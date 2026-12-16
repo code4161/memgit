@@ -60,8 +60,8 @@ class TestCountTrigger:
         _fill(repo, 50)
         first = _digest(repo, monkeypatch)
         assert '50 memories are on this machine. memgit cloud signup' in first
-        assert ('end-to-end encrypted (14-day trial starts when a second machine or a teammate '
-                'joins, no card). Setup tips by email: memgit tips <your email>.') in first
+        assert ('end-to-end encrypted (14-day free trial from signup, no card). '
+                'Setup tips by email: memgit tips <your email>.') in first
         assert 'memgit cloud signup' not in _digest(repo, monkeypatch)
 
     def test_two_fifty_shows_after_fifty_has(self, repo):
