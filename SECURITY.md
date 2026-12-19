@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-Email codeforyou4161@gmail.com with details and steps to reproduce. Please allow a
+Email hello@memgit.dev with details and steps to reproduce. Please allow a
 reasonable window for a fix before public disclosure. There is no paid bounty; reporters
 are credited in the release notes if they wish. The same contact is at
 https://memgit.dev/.well-known/security.txt.
