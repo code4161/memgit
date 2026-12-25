@@ -342,20 +342,30 @@ Everything leaves the machine end-to-end encrypted; the server stores ciphertext
 
 ---
 
-## Backups that actually happen
+## Local backup, if you want one
 
-memgit's premise is that the AI is the operator — but backup used to require a human to remember `memgit git init --remote <url>` and keep pushing. On this project's own store that meant 1,734 memories on one disk with no copy anywhere, five weeks in. A maintenance task that needs a human command is a task that will not happen.
+To have your memories on another machine, use memgit cloud. It is end-to-end encrypted, sends only what changed, and `memgit cloud verify` checks that the server holds your whole history.
 
-Since 0.9.0 it runs itself, at the end of a session, with the safety boundary drawn at **network egress rather than effort**:
-
-- **Local destinations are automatic** — a cloud-synced folder you already have (iCloud, Dropbox, Google Drive, OneDrive) or an external volume. memgit copies files; it opens no connection and signs up for no service. Your existing sync client does the rest.
-- **A git remote is pushed to only if you already configured one.** memgit never invents a remote, never creates a repository, and never sends memories to a host you did not choose — memories can contain credentials, and convenience is not a reason to publish them somewhere you never picked.
-
-The backup is a single `memgit-store.tar.gz`, not a directory tree: a 203 MB store is 10,295 small object files, and giving a sync client 10k files to reconcile every time is how you get a sync client that never finishes. It is staged and renamed atomically, keeping the old copy until the new one lands — an interrupted backup must never leave a corrupt file where a good one used to be.
+If you would rather keep a copy in a folder of your own, turn on local backup. **It is off by default** and never picks a folder for you.
 
 ```bash
-memgit backup status     # where the last copy went, and what else is available
+memgit backup on ~/Dropbox          # turn it on, and make the first backup now
+memgit backup status                # is it on, where it goes, how the last run went
+memgit backup verify                # rebuild every object in memory and check it
+memgit backup restore ~/Dropbox --to ~/restored   # into a new folder, never over anything
+memgit backup now --to /Volumes/USB # one complete copy, settings unchanged
+memgit backup off                   # stop; backups already made stay
 ```
+
+- **Small.** It runs at most once a day, at session end, and each run writes one new file with only the history added since the last one.
+- **An earlier backup is never changed or deleted.** A new file is written under a temporary name, read back, and only then given its name. A run that fails or is killed leaves the earlier files as they were.
+- **One at a time.** Parallel sessions cannot back up the same store at once.
+- **It will not fill the disk.** It stops when less than 1 GB is free.
+- **Your memgit cloud sign-in and keys are never copied.** The memories themselves are stored unencrypted, so choose a folder you trust.
+
+Keep every file in the backup folder: later ones build on earlier ones. After `memgit gc --squash-keep` the next backup is a complete one, and the files before it are no longer needed.
+
+**Upgrading from 0.22 or older:** those versions backed up by themselves into iCloud Drive, Dropbox, Google Drive, OneDrive, an external drive or a configured git remote. That has been removed. If you were signed in to memgit cloud, the old `memgit-store.tar.gz` contains your sign-in and keys, so delete it once you have another copy. `memgit backup status` shows where it is.
 
 ---
 
@@ -430,10 +440,10 @@ memgit bom --format trailer       # one line for a commit message or pull reques
                                   #  once it holds 5+ memories — no command needed)
 
 # Durability — automatic, no human command required
-memgit backup status              # last copy, staleness, available destinations
-memgit backup now                 # force one immediately
-memgit backup set <path>          # pin a destination
-memgit backup off / on            # control the automatic path
+memgit backup on <folder>         # local backup into a folder you name (off by default)
+memgit backup status / off / now  # state, stop, run one now
+memgit backup verify [folder]     # check a backup end to end
+memgit backup restore <folder> --to <new-folder>
 
 # Retrieval evaluation — prove a ranking change helped
 memgit eval mine                  # freeze a regression set from real recall events
@@ -562,7 +572,6 @@ no yes to the install count, memgit talks to nothing.
 |  | `MEMGIT_IDLE_EVICT_SECONDS` | Idle seconds before the MCP server drops its in-memory caches while staying connected (default 900). |
 |  | `MEMGIT_HOUSEKEEPING_INTERVAL` | Seconds between the MCP server's housekeeping passes. |
 | Set by other software | `CLAUDE_PROJECT_DIR` | Set by Claude Code for hook processes; used as one input to project detection when the working directory is not the project root. |
-|  | `PYTEST_CURRENT_TEST` | Set by pytest. Its presence suppresses automatic backups, so a test run never writes into a real backup location. |
 
 ### How the project label is decided
 
@@ -707,7 +716,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md).
 - [x] `memgit eval` — measured retrieval quality, real + non-circular sets (v0.8.0)
 - [x] Usage-aware ranking — the recall ledger feeds relevance, not just the guide (v0.8.0)
 - [x] Automatic core-guide bootstrap — the self-improving loop starts itself (v0.8.0)
-- [x] Automatic off-machine backup — no human command required (v0.9.0)
+- [x] Local backup, opt-in and incremental (automatic from v0.9.0 to v0.22, off by default since)
 - [ ] JetBrains plugin (Phase 3)
 - [ ] Semantic search via embeddings — gated on `memgit eval` showing a real gain (Phase 4)
 - [ ] Public benchmark numbers (LongMemEval, LoCoMo) (Phase 4)
