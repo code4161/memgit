@@ -120,10 +120,6 @@ KNOWN_ENV_VARS: dict[str, str] = {
         'Set by Claude Code for hook processes; used as one input to project '
         'detection when the working directory is not the project root.'
     ),
-    'PYTEST_CURRENT_TEST': (
-        'Set by pytest. Its presence suppresses automatic backups, so a test '
-        'run never writes into a real backup location.'
-    ),
 }
 
 

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Optional
 
 import click
+from rich.markup import escape
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -620,8 +621,7 @@ def _maybe_auto_core(repo) -> None:
         repo.gc_caches()
     except Exception:
         pass
-    # Durability, unattended. A backup that needs someone to remember a command
-    # is a backup that does not exist — measured: zero in five weeks of use.
+    # Does nothing unless the user ran `memgit backup on FOLDER`.
     try:
         from .backup import maybe_auto_backup
         maybe_auto_backup(repo)
@@ -2442,105 +2442,152 @@ def savings(fmt_json, match, reads, all_projects, root):
 @cli.group(invoke_without_command=True)
 @click.pass_context
 def backup(ctx):
-    """Off-machine durability — automatic, no human command required.
+    """A local backup in a folder you choose. Off until you turn it on.
 
-    Local destinations (a cloud-synced folder you already have, an external
-    volume) are used automatically: memgit copies files and opens no network
-    connection. A git remote is pushed to only if you have already configured
-    one — memgit never invents a remote or creates a repository, because
-    memories can contain credentials and must not land on a service you did
-    not choose.
+    To have your memories on another machine, use memgit cloud instead. This is
+    for a copy of your own: after `memgit backup on FOLDER` it runs at most once
+    a day at session end, writes only what is new, and never changes or deletes
+    an earlier backup. Memories are stored there unencrypted.
     """
     if ctx.invoked_subcommand is None:
         ctx.invoke(backup_status)
 
 
+def _backup_progress(n):
+    err.print(f'[dim]  {n:,} objects[/dim]')
+
+
 @backup.command('status')
 def backup_status():
-    """Where the last copy went, how old it is, and what else is available."""
+    """Whether backup is on, where it goes, and how the last run went."""
     repo = _require_repo()
-    from .backup import (read_state, detect_destinations, hours_since_backup,
-                         STALE_AFTER_HOURS)
-    state = read_state(repo)
-    age = hours_since_backup(repo)
-
-    if state.disabled:
-        console.print('[yellow]backup disabled[/yellow] — re-enable with '
-                      '`memgit backup on`')
-    elif age is None:
-        console.print(f'[red]no backup has ever run[/red] — '
-                      f'{len(repo.list())} memories exist on one disk')
-    else:
-        colour = 'green' if age < STALE_AFTER_HOURS else 'yellow'
-        when = f'{age:.1f}h ago' if age < 48 else f'{age / 24:.1f}d ago'
-        console.print(f'[{colour}]last backup {when}[/{colour}]  '
-                      f'[dim]{state.memories} memories → {state.last_target}[/dim]')
-    if state.last_error:
-        console.print(f'  [red]last error:[/red] {state.last_error}')
-
-    dests = detect_destinations(repo)
-    console.print()
-    if not dests:
-        console.print('[yellow]no destination available[/yellow] — no git remote '
-                      'configured, no cloud-synced folder or external volume found.')
-        console.print('[dim]Set one explicitly: `memgit backup set <path>`[/dim]')
+    from . import backup as bk
+    cfg, last = bk.read_config(repo), bk.read_last(repo)
+    archives = bk.old_archives(cfg)
+    if cfg.notice:
+        console.print('[yellow]Backup no longer runs by itself.[/yellow] An older version last did it '
+                      f'{escape(str(cfg.old_last_ok)[:16])}, to {escape(str(cfg.old_target))}.',
+                      highlight=False, soft_wrap=True)
+        console.print('  Choose: memgit cloud, memgit backup on FOLDER, or memgit backup off to hide this.',
+                      highlight=False, soft_wrap=True)
+    if archives:
+        console.print('[red]An older version left an unencrypted copy of this store. If you were signed in to '
+                      'memgit cloud, it also holds your sign-in and keys.[/red] Delete it once you have '
+                      'another copy:', highlight=False, soft_wrap=True)
+        for p in archives:
+            console.print(f'  {escape(str(p))}', highlight=False, soft_wrap=True)
+    if not cfg.enabled:
+        console.print('backup is [bold]off[/bold] (the default). Turn it on: memgit backup on FOLDER',
+                      highlight=False)
+        for label, path in bk.suggested_folders():
+            console.print(f'  [dim]{label}: {escape(str(path))}[/dim]', highlight=False, soft_wrap=True)
         return
-    console.print('[bold]Available destinations[/bold] [dim](best first)[/dim]')
-    for d in dests:
-        mark = '[green]auto[/green]' if d.auto_ok else '[yellow]ask[/yellow]'
-        console.print(f'  {mark}  {d.label:24} [dim]{d.target}[/dim]')
+    console.print(f'backup is [green]on[/green], at most once every {bk.INTERVAL_HOURS} hours, to '
+                  f'{escape(str(cfg.path))}', highlight=False, soft_wrap=True)
+    if last.ok_at:
+        console.print(f'  folder {escape(str(last.folder))}', highlight=False, soft_wrap=True)
+        console.print(f'  last good backup {last.ok_at}: {len(last.chain)} file(s), '
+                      f'{bk._mb(sum(e["size"] for e in last.chain))}', highlight=False)
+    else:
+        console.print('  [red]no backup has finished yet[/red]')
+    if last.error:
+        console.print(f'  [red]last run failed:[/red] {escape(last.error)}', highlight=False, soft_wrap=True)
+
+
+@backup.command('on')
+@click.argument('folder', required=False)
+def backup_on(folder):
+    """Turn backup on, into FOLDER, and make the first one now."""
+    repo = _require_repo()
+    from . import backup as bk
+    folder = folder or bk.read_config(repo).path
+    if not folder:
+        err.print('Name a folder: memgit backup on FOLDER')
+        for label, path in bk.suggested_folders():
+            err.print(f'  {label}: {escape(str(path))}', highlight=False, soft_wrap=True)
+        sys.exit(2)
+    try:
+        cfg = bk.turn_on(repo, folder)
+        bk.forget_missing(repo)
+    except bk.BackupError as e:
+        err.print(f'[red]{escape(str(e))}[/red]')
+        sys.exit(1)
+    console.print(f'backup is [green]on[/green]: {escape(str(cfg.path))}', highlight=False, soft_wrap=True)
+    console.print('Memories are stored there unencrypted. Your memgit cloud sign-in is never copied.')
+    _backup_report(repo, *bk.run_backup(repo, progress=_backup_progress))
+
+
+def _backup_report(repo, ok, msg):
+    if not ok:
+        err.print(f'[red]no backup made:[/red] {escape(msg)}', highlight=False, soft_wrap=True)
+        sys.exit(1)
+    console.print(f'[green]backup ok[/green]: {escape(msg)}', highlight=False, soft_wrap=True)
+    _sync_hint_after(repo, 'backup')
 
 
 @backup.command('now')
 @click.option('--to', 'to_path', default=None,
-              help='Explicit destination path (overrides auto-detection)')
+              help='Write one complete copy to this folder instead, leaving the settings alone')
 def backup_now(to_path):
-    """Back up immediately."""
+    """Back up now."""
     repo = _require_repo()
-    from .backup import run_backup, Destination
-    dest = Destination('path', 'explicit', to_path, True) if to_path else None
-    ok, msg = run_backup(repo, dest)
-    if ok:
-        console.print(f'[green]backup ok[/green] — {msg}')
-        _sync_hint_after(repo, 'backup')
-    else:
-        err.print(f'[red]{msg}[/red]')
-        sys.exit(1)
+    from . import backup as bk
+    _backup_report(repo, *(bk.write_copy(repo, to_path, progress=_backup_progress) if to_path
+                           else bk.run_backup(repo, progress=_backup_progress)))
 
 
-@backup.command('set')
+@backup.command('set', hidden=True)
 @click.argument('path')
-def backup_set(path):
-    """Pin a destination directory for every future backup."""
-    repo = _require_repo()
-    from .backup import read_state, write_state
-    state = read_state(repo)
-    state.pinned = str(Path(path).expanduser())
-    state.disabled = False
-    write_state(repo, state)
-    console.print(f'[green]backup destination pinned[/green] → {state.pinned}')
+@click.pass_context
+def backup_set(ctx, path):
+    """Older name for: memgit backup on PATH."""
+    ctx.invoke(backup_on, folder=path)
 
 
 @backup.command('off')
 def backup_off():
-    """Stop automatic backups."""
+    """Turn backup off. Backups already made are left where they are."""
     repo = _require_repo()
-    from .backup import read_state, write_state
-    state = read_state(repo)
-    state.disabled = True
-    write_state(repo, state)
-    console.print('[yellow]automatic backup disabled[/yellow]')
+    from .backup import turn_off
+    turn_off(repo)
+    console.print('backup is [bold]off[/bold]; existing backups were not touched')
 
 
-@backup.command('on')
-def backup_on():
-    """Resume automatic backups."""
-    repo = _require_repo()
-    from .backup import read_state, write_state
-    state = read_state(repo)
-    state.disabled = False
-    write_state(repo, state)
-    console.print('[green]automatic backup enabled[/green]')
+@backup.command('verify')
+@click.argument('source', required=False)
+def backup_verify(source):
+    """Rebuild every object of a backup in memory and check it. Writes nothing."""
+    from . import backup as bk
+    expect = None
+    if not source:
+        last = bk.read_last(_require_repo())
+        source, expect = last.folder, last.chain
+    try:
+        if not source:
+            raise bk.BackupError('name the backup folder: memgit backup verify FOLDER')
+        r = bk.verify(source, expect)
+    except bk.BackupError as e:
+        err.print(f'[red]{escape(str(e))}[/red]', highlight=False, soft_wrap=True)
+        sys.exit(1)
+    console.print(f'[green]backup is good[/green] up to {r["created"][:16]} UTC: {r["checkpoints"]:,} checkpoints and '
+                  f'{r["memories"]:,} memory versions in {r["packs"]} file(s), {bk._mb(r["bytes"])}',
+                  highlight=False, soft_wrap=True)
+
+
+@backup.command('restore')
+@click.argument('source')
+@click.option('--to', 'to_path', required=True, help='A new or empty folder for the restored store')
+def backup_restore(source, to_path):
+    """Rebuild a store from a backup folder, or from one backup file, into a new folder."""
+    from . import backup as bk
+    try:
+        r = bk.restore(source, to_path)
+    except bk.BackupError as e:
+        err.print(f'[red]{escape(str(e))}[/red]', highlight=False, soft_wrap=True)
+        sys.exit(1)
+    console.print(f'[green]restored[/green] {r["memories"]:,} memories, as of {r["created"][:16]} UTC. '
+                  'To use it, set the environment variable MEMGIT_STORE to:', highlight=False, soft_wrap=True)
+    console.print(f'  {escape(r["path"])}', highlight=False, soft_wrap=True)
 
 
 @cli.group(invoke_without_command=True)

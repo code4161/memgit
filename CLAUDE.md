@@ -12,8 +12,8 @@ site-packages — **this checkout is not the live tool**.
   the same release. The 2026-08-05 audit traced nearly every live defect to ONE unreleased
   commit: a merged feature is dead until released and installed.
 - **Autonomy is a design constraint** (`memgit-autonomous-durability`): a maintenance task
-  requiring a human command will never happen. Backup is automatic end-of-session; memgit
-  never invents a git remote.
+  requiring a human command will never happen. Local backup is the exception: opt-in since
+  2026-12-25 (owner), because the automatic one filled disks. memgit never invents a git remote.
 - **MCP registry search matches NAME ONLY** (`mcp-registry-search-is-name-only…`) — naming
   decisions are distribution decisions and effectively permanent.
 - Dogfooding findings become memories (project `Personal-business`) AND GitHub issues —

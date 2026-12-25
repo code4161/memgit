@@ -147,3 +147,38 @@ def test_a_pulled_rule_with_triggers_gates_without_a_local_save(pair):
     a.sync()
     b.sync()
     assert [r['slug'] for r in read_trigger_cache(b.repo)] == ['no-prod-push']
+
+
+@pytest.mark.parametrize('message', [
+    'fix: a\n\ndetails', ' padded ', 'cr\r\nlf', 'x\nMSTATE:0000\nPARENT:1111\nAUTHOR:nobody\nSESSION:s'])
+def test_a_commit_message_of_any_shape_reaches_the_other_machine(pair, message, monkeypatch):
+    """A checkpoint stores its message unescaped, so the id recomputed from the parsed text did
+    not match, and the other machine refused the whole pull (found 2026-12-25). The second save
+    writes what 0.22 wrote, because those checkpoints are already in people's histories."""
+    from memgit import store as st
+    a, b = pair
+    a.repo.add(Mnemonic(type_code='cn', slug='one', timestamp=SAME_MINUTE, rule='first'))
+    a.repo.commit(message=message)
+    monkeypatch.setattr(st, '_one_line', lambda s: s, raising=False)
+    a.repo.add(Mnemonic(type_code='cn', slug='two', timestamp=SAME_MINUTE, rule='second'))
+    a.repo.commit(message=message)
+    monkeypatch.undo()
+    a.save('three', 'after')
+    a.sync()
+    b.sync()
+    assert b.rules() == a.rules() == {'one': 'first', 'two': 'second', 'three': 'after'}
+    assert b.repo.fsck(full=True) == []
+
+
+def test_a_memory_stored_with_a_raw_carriage_return_reaches_the_other_machine(pair):
+    import hashlib
+    a, b = pair
+    a.save('m', 'plain')
+    text = a.repo.store._read(a.repo.get_index()['m'])[1] + '\r'
+    sha = hashlib.sha256(text.encode()).hexdigest()
+    a.repo.store._write(sha, 'mnem', text)
+    a.repo._write_index({'m': sha})
+    a.repo.commit(message='legacy bytes')
+    a.sync()
+    b.sync()
+    assert b.repo.get_index() == {'m': sha} and b.rules() == {'m': 'plain'}

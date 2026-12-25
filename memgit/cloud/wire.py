@@ -98,6 +98,44 @@ def ms_sha_of(content: str, expected: str | None = None) -> str:
     return hashlib.sha256(body.encode('utf-8')).hexdigest()
 
 
+def ck_sha_of(content: str, expected: str) -> str | None:
+    """The checkpoint id this text carries, or None when it cannot be read.
+
+    Up to 0.22 a message or author was stored as typed, line breaks and outer spaces
+    included, while parsing keeps one stripped line. For those the id is recomputed from
+    the text itself, trying each place the message and author can end.
+    """
+    from ..models import Checkpoint
+    from ..store import ObjectStore
+    from ..toon import parse_toon
+    try:
+        ck = parse_toon(content)[0]
+    except (IndexError, ValueError):
+        return None
+    if not isinstance(ck, Checkpoint):
+        return None
+    first = got = ObjectStore.checkpoint_sha(None, ck)
+    start = content.find('\nMSG:')
+    if got == expected or start < 0:
+        return got
+    start += len('\nMSG:')
+
+    def ends(mark, after):
+        out, i = [], content.find(mark, after)
+        while i >= 0 and len(out) < 32:
+            out.append(i)
+            i = content.find(mark, i + 1)
+        return out
+
+    for stop in ends('\nSESSION:', start):
+        for split in [*(i for i in ends('\nAUTHOR:', start) if i < stop), None]:
+            ck.message = content[start:stop if split is None else split]
+            ck.author = '' if split is None else content[split + len('\nAUTHOR:'):stop]
+            if ObjectStore.checkpoint_sha(None, ck) == expected:
+                return expected
+    return first
+
+
 def line_ops(base_content: str, content: str) -> list[list]:
     """[i1, i2, new lines] edits that turn base_content's lines into content's.
 

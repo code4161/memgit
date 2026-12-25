@@ -81,6 +81,10 @@ def _remember_ms(sha: str, ms: MindState) -> None:
     _MS_CACHE[sha] = MindState(timestamp=ms.timestamp, entries=list(ms.entries), sha=sha)
 
 
+def _one_line(text: str) -> str:
+    return ' '.join((text or '').split())
+
+
 class ObjectStore:
     def __init__(self, root: Path):
         self.root = root
@@ -151,6 +155,15 @@ class ObjectStore:
             return True
         except (OSError, EOFError, ValueError, UnicodeDecodeError):
             return False
+
+    def read_exact(self, sha: str) -> tuple[str, str]:
+        """(type, content) with every character as stored. _read opens in text mode, which
+        turns a carriage return into a newline, so its text need not hash to the id."""
+        with gzip.open(self._obj_path(sha), 'rb') as f:
+            kind, sep, content = f.read().decode('utf-8').partition('\n')
+        if not sep:
+            raise ValueError(f'object {sha[:8]} is empty or damaged')
+        return kind, content
 
     def _read(self, sha: str) -> tuple[str, str]:
         path = self._obj_path(sha)
@@ -270,6 +283,9 @@ class ObjectStore:
         return hashlib.sha256(content.encode('utf-8')).hexdigest()
 
     def write_checkpoint(self, ck: Checkpoint) -> str:
+        # The format gives each field one line and strips it, so a message with a line break or
+        # an outer space read back differently and no other machine could check the id.
+        ck.message, ck.author = _one_line(ck.message), _one_line(ck.author)
         sha = self.checkpoint_sha(ck)
         ck.sha = sha
         toon = serialize_checkpoint(ck)

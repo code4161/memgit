@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-25
+
+### Security
+- **Old backup archives contain your memgit cloud sign-in.** From the first release with memgit cloud up to 0.22.1, the automatic backup copied the whole store folder, including .memgit/cloud/credentials.json: sign-in tokens and, unless MEMGIT_CLOUD_NO_CACHE was set, decrypted keys. The archive is an unencrypted memgit-store.tar.gz in a folder such as iCloud Drive or Dropbox. If you were signed in, delete it once you have another copy. memgit backup status lists it while it is still there. New backups never include that folder.
+
+### Changed
+- **Backup is off by default.** Since 0.9.0 it ran by itself at session end and chose a folder. Now nothing is written until you run memgit backup on FOLDER. A store that had an automatic backup gets one line in the session digest until you run memgit backup on or off. A configured git remote is no longer pushed to at session end; memgit git push still does it on request.
+- **Backup is incremental.** Each run writes one new file with only the history added since the last, instead of rewriting the whole store.
+
+### Fixed
+- **Parallel sessions could fill the disk and delete the only good backup.** Each session end started its own full copy under one shared temporary name. They deleted each other's file, no run was recorded as finished, so every later session end started another. One backup runs at a time now, held by an operating system lock, and a finished backup file is never changed or deleted.
+- **A commit message of several lines no longer stops cloud sync.** The message was stored as typed but read back as one line, so another machine could not confirm the checkpoint's id and refused the whole pull ("integrity check failed"). New messages are stored as one line, and histories that already hold such a message now sync. A memory stored with a raw carriage return is fixed the same way. Every machine that pulls needs this version.
+- **memgit backup off stays off.** A run already in progress used to write its old settings back.
+- A backup is read back before it counts, stops when less than 1 GB is free, waits longer after each failure, and does not recreate the folder of an unplugged drive.
+
+### Added
+- memgit backup verify rebuilds every object in memory and checks it. memgit backup restore FOLDER --to NEW-FOLDER rebuilds the store and never writes over anything.
+
 ## [0.22.1] - 2026-12-16
 
 ### Fixed

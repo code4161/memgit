@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 
 # Install memgit via pip
-$pipArgs = @('install', 'memgit==0.22.1', '--upgrade', '--disable-pip-version-check',
+$pipArgs = @('install', 'memgit==0.23.0', '--upgrade', '--disable-pip-version-check',
              '--no-warn-script-location', '--no-input')
 
 # Try pip3 first, then pip

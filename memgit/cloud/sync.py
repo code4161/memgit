@@ -90,7 +90,7 @@ class SyncEngine:
         return crypto.remote_id(self.team_key, name)
 
     def _content(self, sha: str) -> str:
-        return self.store._read(sha)[1]
+        return self.store.read_exact(sha)[1]
 
     def _ms_text(self, sha: str | None) -> str | None:
         if sha is None:
@@ -496,7 +496,6 @@ class SyncEngine:
 
     def _check(self, type_name: str, expected: str, sha_hex: str, content: str) -> None:
         """Recompute the object's memgit id from what arrived; refuse anything else."""
-        from ..toon import parse_toon
         if type_name != expected:
             raise ValueError(f'expected a {expected} for {sha_hex[:8]}, got {type_name!r}')
         if type_name == 'ms':
@@ -510,10 +509,7 @@ class SyncEngine:
             import hashlib
             computed = hashlib.sha256(content.encode('utf-8')).hexdigest()
         else:
-            objs = parse_toon(content)
-            if not objs:
-                raise ValueError(f'cannot parse pulled object {sha_hex[:8]}')
-            computed = self.store.checkpoint_sha(objs[0])
+            computed = wire.ck_sha_of(content, sha_hex)
         if computed != sha_hex:
             raise ValueError(f'integrity check failed for pulled object {sha_hex[:8]}')
 

@@ -172,7 +172,9 @@ def _parse_ck(lines: list[str], timestamp: datetime, slug: str) -> Checkpoint:
                     removed.append(v)
         elif ':' in line:
             k, v = line.split(':', 1)
-            kv[k.strip().upper()] = v.strip()
+            # First wins: a message of several lines stored by 0.22 or older must not
+            # replace the PARENT or MSTATE written above it.
+            kv.setdefault(k.strip().upper(), v.strip())
 
     ck = Checkpoint(
         mindstate_sha=kv.get('MSTATE', ''),
