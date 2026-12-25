@@ -3,6 +3,7 @@ masking, and the `memgit pro` commands. The network is replaced by a fake
 transport; no test ever reaches Polar."""
 from __future__ import annotations
 
+import os
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -129,7 +130,9 @@ def test_refresh_records_customer_and_expiry():
 
 def test_write_read_roundtrip_and_mode(tmp_path):
     p = lic_mod.write(lic_mod.License(key="ABCD-EFGH", status="granted", validated_at=NOW.isoformat()))
-    assert p.exists() and (p.stat().st_mode & 0o777) == 0o600
+    assert p.exists()
+    if os.name != 'nt':      # Windows has no such mode bits
+        assert (p.stat().st_mode & 0o777) == 0o600
     back = lic_mod.read()
     assert back.key == "ABCD-EFGH" and back.source == "file" and back.masked == "…EFGH"
 

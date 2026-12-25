@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from click.testing import CliRunner
 
+from memgit.project import munge
 from memgit.cli import cli
 from memgit.importer import (
     _parse_md,
@@ -84,7 +85,7 @@ class TestToonEscaping:
 
 class TestProjectLabels:
     def test_munged_label_strips_home(self):
-        home_munged = str(Path.home()).replace("/", "-").replace(".", "-").replace(" ", "-")
+        home_munged = munge(str(Path.home()))
         assert _project_label_from_munged(f"{home_munged}-Freelance-BITS") == "Freelance-BITS"
 
     def test_munged_label_foreign_prefix(self):
@@ -154,7 +155,7 @@ class TestImporter:
         assert m.body is None
 
     def test_from_claude_code_sets_project(self, tmp_path, monkeypatch):
-        home_munged = str(Path.home()).replace("/", "-").replace(".", "-").replace(" ", "-")
+        home_munged = munge(str(Path.home()))
         proj_dir = tmp_path / f"{home_munged}-MyProj" / "memory"
         proj_dir.mkdir(parents=True)
         (proj_dir / "fact.md").write_text(MD)

@@ -353,7 +353,7 @@ def export_digest(memgit_dir: Path, path: Path) -> None:
     ctx = Repository(Path(memgit_dir)).resume_context(checkpoints=5, recent=10, project=None)
     path = Path(path)
     tmp = path.with_name(path.name + '.tmp')
-    tmp.write_text(_format_resume_plain(ctx) + '\n')
+    tmp.write_text(_format_resume_plain(ctx) + '\n', encoding='utf-8')
     tmp.replace(path)
 
 

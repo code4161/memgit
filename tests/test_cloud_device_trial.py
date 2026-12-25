@@ -7,6 +7,7 @@ trial_ends_at null. The client must send the same id on signup, login and refres
 the life of the store, and must not print "trial until" a date that does not exist.
 No network: httpx.MockTransport stands in for the API.
 """
+import os
 import json
 import time
 
@@ -54,7 +55,8 @@ def _client(cstate, rec):
 def test_device_id_is_made_once_and_survives_logout(cstate):
     first = cstate.device_id()
     assert len(first) == 32 and cstate.device_path.exists()
-    assert (cstate.device_path.stat().st_mode & 0o777) == 0o600
+    if os.name != 'nt':      # Windows has no such mode bits
+        assert (cstate.device_path.stat().st_mode & 0o777) == 0o600
     cstate.save_creds(access="a", refresh="r")
     cstate.clear_creds()
     assert cstate.device_id() == first

@@ -1716,7 +1716,7 @@ class Repository:
                     continue
                 try:
                     m = self.store.read_mnemonic(sha)
-                    (mdir / f'{slug}.toon').write_text(serialize_mnemonic(m) + '\n')
+                    (mdir / f'{slug}.toon').write_text(serialize_mnemonic(m) + '\n', encoding='utf-8')
                 except Exception:
                     pass
             for slug in set(previous) - current_slugs:
@@ -1727,7 +1727,7 @@ class Repository:
             try:
                 m = self.store.read_mnemonic(sha)
                 toon_text = serialize_mnemonic(m)
-                (mdir / f'{slug}.toon').write_text(toon_text + '\n')
+                (mdir / f'{slug}.toon').write_text(toon_text + '\n', encoding='utf-8')
                 current_slugs.add(slug)
             except Exception:
                 pass
@@ -1751,7 +1751,7 @@ class Repository:
         count = 0
         for f in sorted(mdir.glob('*.toon')):
             try:
-                objs = parse_toon(f.read_text())
+                objs = parse_toon(f.read_text(encoding='utf-8', errors='replace'))
                 for obj in objs:
                     if isinstance(obj, MnemType):
                         self.add(obj)
@@ -1928,7 +1928,7 @@ class Repository:
         archive = self.path / 'logs' / 'archive' / self.current_thread()
         archive.parent.mkdir(parents=True, exist_ok=True)
         from .toon import format_ts
-        with open(archive, 'a') as f:
+        with open(archive, 'a', encoding='utf-8') as f:
             for ck in reversed(squashed_cks):  # oldest first
                 d = ck.diff_summary
                 delta = (f'+{len(d.added)} ~{len(d.modified)} -{len(d.removed)}'

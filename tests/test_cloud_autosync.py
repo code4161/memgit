@@ -150,7 +150,7 @@ def test_watch_exports_the_digest_once_per_new_head(tmp_path, monkeypatch):
     out = tmp_path / "ctx" / ".hermes.md"
     out.parent.mkdir()
     auto.watch(repo.path, 1, once=True, export=out)
-    assert "for-hermes" in out.read_text()
+    assert "for-hermes" in out.read_text(encoding="utf-8")
     assert len(writes) == 1
 
 

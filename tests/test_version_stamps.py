@@ -37,7 +37,7 @@ def test_version_is_a_release_number():
 
 
 def test_pyproject_matches():
-    data = tomllib.loads((ROOT / 'pyproject.toml').read_text())
+    data = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding="utf-8"))
     assert data['project']['version'] == __version__
 
 
@@ -50,7 +50,7 @@ def test_package_manifest_matches(rel):
     path = ROOT / rel
     if not path.exists():
         pytest.skip(f'{rel} not in this checkout')
-    assert json.loads(path.read_text())['version'] == __version__
+    assert json.loads(path.read_text(encoding="utf-8"))['version'] == __version__
 
 
 def test_vscode_lockfile_matches():
@@ -59,7 +59,7 @@ def test_vscode_lockfile_matches():
     path = ROOT / 'vscode-extension/package-lock.json'
     if not path.exists():
         pytest.skip('no vscode-extension in this checkout')
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     assert data['version'] == __version__
     assert data['packages']['']['version'] == __version__
 
@@ -70,7 +70,7 @@ def test_every_server_json_stamp_matches():
     path = ROOT / 'server.json'
     if not path.exists():
         pytest.skip('no server.json in this checkout')
-    raw = path.read_text()
+    raw = path.read_text(encoding="utf-8")
     stamps = re.findall(r'"version"\s*:\s*"([^"]+)"', raw)
     assert stamps, 'server.json declares no version at all'
     assert set(stamps) == {__version__}, f'server.json stamps: {stamps}'
@@ -78,7 +78,7 @@ def test_every_server_json_stamp_matches():
 
 def test_changelog_has_an_entry_for_this_version():
     """A release with no changelog entry is a release nobody can read."""
-    changelog = (ROOT / 'CHANGELOG.md').read_text()
+    changelog = (ROOT / 'CHANGELOG.md').read_text(encoding="utf-8")
     assert f'## [{__version__}]' in changelog, (
         f'CHANGELOG.md has no `## [{__version__}]` heading — either the version '
         f'was bumped without writing the entry, or the entry is still under '
@@ -92,5 +92,5 @@ def test_chocolatey_stamps_match():
     script = ROOT / 'chocolatey/tools/chocolateyInstall.ps1'
     if not nuspec.exists():
         pytest.skip('no chocolatey package in this checkout')
-    assert re.findall(r'<version>([^<]+)</version>', nuspec.read_text()) == [__version__]
-    assert re.findall(r'memgit==([0-9.]+)', script.read_text()) == [__version__]
+    assert re.findall(r'<version>([^<]+)</version>', nuspec.read_text(encoding="utf-8")) == [__version__]
+    assert re.findall(r'memgit==([0-9.]+)', script.read_text(encoding="utf-8")) == [__version__]

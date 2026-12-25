@@ -24,7 +24,7 @@ ENVISH = re.compile(r'^[A-Z][A-Z0-9_]*$')
 def _names_read_by_the_code() -> set[str]:
     names: set[str] = set()
     for path in sorted(PACKAGE.rglob('*.py')):
-        tree = ast.parse(path.read_text())
+        tree = ast.parse(path.read_text(encoding="utf-8"))
         for node in ast.walk(tree):
             # os.environ.get('X') and os.getenv('X')
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
@@ -76,7 +76,7 @@ def test_render_table_covers_every_entry():
 
 def test_the_readme_table_lists_every_variable():
     """The README says its table comes from this inventory. Hold it to that."""
-    readme = (Path(__file__).resolve().parent.parent / 'README.md').read_text()
+    readme = (Path(__file__).resolve().parent.parent / 'README.md').read_text(encoding="utf-8")
     start = readme.index('## What memgit reads from your environment')
     section = readme[start:readme.index('### How the project label is decided', start)]
     missing = [name for name in KNOWN_ENV_VARS if f'`{name}`' not in section]
