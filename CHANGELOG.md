@@ -14,6 +14,7 @@
 ### Fixed
 - **Parallel sessions could fill the disk and delete the only good backup.** Each session end started its own full copy under one shared temporary name. They deleted each other's file, no run was recorded as finished, so every later session end started another. One backup runs at a time now, held by an operating system lock, and a finished backup file is never changed or deleted.
 - **A commit message of several lines no longer stops cloud sync.** The message was stored as typed but read back as one line, so another machine could not confirm the checkpoint's id and refused the whole pull ("integrity check failed"). New messages are stored as one line, and histories that already hold such a message now sync. A memory stored with a raw carriage return is fixed the same way. Every machine that pulls needs this version.
+- **On Windows, memgit no longer interrupts other programs in the same console.** To see whether the holder of a lock was still running, it used a call that sends Ctrl+C there. It affected two memgit processes using one store at the same time, and background cloud sync.
 - **memgit backup off stays off.** A run already in progress used to write its old settings back.
 - A backup is read back before it counts, stops when less than 1 GB is free, waits longer after each failure, and does not recreate the folder of an unplugged drive.
 

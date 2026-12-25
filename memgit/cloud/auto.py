@@ -87,15 +87,8 @@ def enabled(memgit_dir: Path) -> bool:
 
 
 def _pid_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    except OSError:
-        return False
-    return True
+    from ..proc import pid_alive
+    return pid_alive(pid)
 
 
 def lock_held(lock: Path) -> bool:

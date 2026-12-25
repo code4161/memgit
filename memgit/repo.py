@@ -198,14 +198,8 @@ class Repository:
                 self._unlink_lock_if(lp, expect=None)
             return
 
-        owner_dead = False
-        if pid > 0:
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                owner_dead = True
-            except OSError:
-                owner_dead = False  # e.g. EPERM: alive, just not ours to signal
+        from .proc import pid_alive
+        owner_dead = pid > 0 and not pid_alive(pid)
         if owner_dead or aged_out:
             self._unlink_lock_if(lp, expect=self._lock_token(raw))
 
@@ -267,7 +261,10 @@ class Repository:
                 finally:
                     os.close(fd)
                 break
-            except FileExistsError:
+            except (FileExistsError, PermissionError) as e:
+                # Windows answers PermissionError while the last holder's file is being deleted.
+                if isinstance(e, PermissionError) and os.name != 'nt':
+                    raise
                 self._try_break_stale_lock()
                 if time.monotonic() >= deadline:
                     raise LockTimeout(

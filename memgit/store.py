@@ -160,7 +160,11 @@ class ObjectStore:
         """(type, content) with every character as stored. _read opens in text mode, which
         turns a carriage return into a newline, so its text need not hash to the id."""
         with gzip.open(self._obj_path(sha), 'rb') as f:
-            kind, sep, content = f.read().decode('utf-8').partition('\n')
+            text = f.read().decode('utf-8')
+        if text.partition('\n')[0].endswith('\r'):
+            # Written on Windows by 0.22.0 or older, in text mode: each \n went out as \r\n.
+            text = text.replace('\r\n', '\n')
+        kind, sep, content = text.partition('\n')
         if not sep:
             raise ValueError(f'object {sha[:8]} is empty or damaged')
         return kind, content

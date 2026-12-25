@@ -236,7 +236,7 @@ class TestFailure:
 
     def test_a_damaged_source_object_is_not_backed_up_as_good(self, repo, dest):
         sha = repo.get_index()['m3']
-        with gzip.open(repo.store._obj_path(sha), 'wt') as f:
+        with gzip.open(repo.store._obj_path(sha), 'wt', newline='') as f:
             f.write('mnem\nnot what was stored')
         bk.turn_on(repo, dest)
         ok, msg = bk.run_backup(repo)
@@ -422,6 +422,16 @@ class TestReview:
         _add(repo, 'old', commit=False)
         repo.commit(message=message)
         _same(repo, _on(repo, dest), tmp_path / 'back')
+
+    def test_a_store_written_on_windows_by_an_older_version(self, repo, dest, tmp_path):
+        for p in (repo.path / 'objects').rglob('*'):
+            if p.is_file():
+                p.write_bytes(gzip.compress(gzip.decompress(p.read_bytes()).replace(b'\n', b'\r\n')))
+        folder = _on(repo, dest)
+        bk.restore(folder, tmp_path / 'back')
+        got = Repository(tmp_path / 'back' / '.memgit')
+        assert got.get_index() == repo.get_index() and got.fsck(full=True) == []
+        assert b'\r\n' not in b''.join(_objects(got).values())
 
     def test_a_copied_store_gets_its_own_folder(self, repo, dest, tmp_path):
         import shutil
