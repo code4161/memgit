@@ -708,6 +708,13 @@ def cloud_sync(thread, allow_uncommitted):
     pulled, pushed = _run(lambda: _sync_retrying(engine, th), 'sync')
     _report(pulled, f'pull {th}')
     _report(pushed, f'push {th}')
+    from .index import refresh
+
+    def told(done, total):
+        console.print(f'[dim]  search index for chat apps: {done:,}/{total:,}[/dim]')
+    index = refresh(engine, th, force=True, progress=told)
+    if index and index != 'current':
+        console.print(f'[dim]search index for chat apps {index}[/dim]')
 
 
 @cloud.command('auto')

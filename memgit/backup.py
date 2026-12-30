@@ -46,6 +46,7 @@ from pathlib import Path
 from typing import Callable, Iterator, Optional
 
 from .cloud import wire
+from .proc import run_lock
 
 FORMAT = 2
 SUFFIX = '.mgbackup'
@@ -188,22 +189,9 @@ def suggested_folders(home: Optional[Path] = None) -> list[tuple[str, Path]]:
 
 @contextmanager
 def _run_lock(repo) -> Iterator[bool]:
-    """Yields False at once when another run holds the lock. The file itself stays in place."""
-    fd = os.open(repo.path / _LOCK, os.O_CREAT | os.O_RDWR, 0o600)
-    try:
-        try:
-            if os.name == 'nt':
-                import msvcrt
-                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            yield False
-            return
-        yield True
-    finally:
-        os.close(fd)      # releases the lock
+    """Yields False at once when another run holds the lock."""
+    with run_lock(repo.path / _LOCK) as mine:
+        yield mine
 
 
 # ── what to write ────────────────────────────────────────────────────────────
