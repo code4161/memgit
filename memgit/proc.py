@@ -1,7 +1,30 @@
-"""Is a process still running? Asked without touching it, on every system."""
+"""Is a process still running, and is a job already running? Asked the same way on every system."""
 from __future__ import annotations
 
 import os
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterator
+
+
+@contextmanager
+def run_lock(path: Path) -> Iterator[bool]:
+    """Yields False at once when another run holds the lock. The file itself stays in place."""
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        try:
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        yield True
+    finally:
+        os.close(fd)      # releases the lock
 
 
 def pid_alive(pid: int) -> bool:

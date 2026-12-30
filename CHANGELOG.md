@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-31
+
+### Added
+- **A store of any size can be used from a connected chat app through memgit cloud.** The hosted connector answers from an encrypted search index. It makes that index itself for a small store, but refused a store of more than 8,000 objects or 60 MB. Now the machine that holds the store makes the index and sends it after a sync, once the store has 1,000 memories or 1,000 checkpoints. The first one goes up in small batches in the background, then what changed every 50 checkpoints. It is encrypted with the team key like everything else, so the server cannot read it. Search in the chat app returns what memgit search returns.
+- memgit cloud sync shows the progress of that index, and replaces it when it is damaged.
+
+A failure to send the index never fails a sync, and is tried again after an hour. Saving and searching on your machine take the same time as in 0.23.0 (benchmarks/bench_memgit.py). Stores that are not linked to memgit cloud are not affected.
+
 ## [0.23.0] - 2026-12-25
 
 ### Security

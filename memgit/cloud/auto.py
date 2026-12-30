@@ -210,33 +210,52 @@ def fetch_for_session(memgit_dir: Path, wait: float | None = None) -> bool:
         return False
 
 
-def sync_once(memgit_dir: Path) -> dict:
-    """One pull-then-push of the current thread. Returns the outcome it recorded."""
+def _engine(memgit_dir: Path, progress=None):
+    """A SyncEngine for this store's linked repo, with the keys this machine has cached."""
     from ..repo import Repository
-    from .client import ApiClient, DEFAULT_API_URL, CloudError
+    from .client import ApiClient, DEFAULT_API_URL
     from .state import CloudState
     from .sync import SyncEngine
     from . import crypto
     from nacl.public import PrivateKey
 
-    out = {'at': datetime.now(timezone.utc).isoformat(timespec='seconds')}
-    from .client import RefConflict
+    repo = Repository(Path(memgit_dir))
+    cstate = CloudState(repo.path)
+    api_url = os.environ.get('MEMGIT_CLOUD_API') or cstate.creds.get('api_url') or DEFAULT_API_URL
+    api = ApiClient(api_url, cstate)
+    team_id, repo_id = cstate.link()
+    key_b64 = (cstate.creds.get('team_keys') or {}).get(team_id)
+    if key_b64:
+        key = crypto.b64u_decode(key_b64)
+    else:
+        priv = crypto.b64u_decode(cstate.creds['private_key'])
+        pub = bytes(PrivateKey(priv).public_key)
+        key = next(crypto.seal_open(t['wrapped_team_key'], pub, priv)
+                   for t in api.my_teams() if t['team']['id'] == team_id)
+    return SyncEngine(repo, api, cstate, key, repo_id, progress=progress)
+
+
+def send_index(memgit_dir: Path) -> str | None:
+    """The search index a connected chat app reads, for a store too large for the server to index
+    (index.refresh). Never raises, and says nothing about the sync, which is already done."""
     try:
-        repo = Repository(Path(memgit_dir))
-        cstate = CloudState(repo.path)
-        api_url = os.environ.get('MEMGIT_CLOUD_API') or cstate.creds.get('api_url') or DEFAULT_API_URL
-        api = ApiClient(api_url, cstate)
-        team_id, repo_id = cstate.link()
-        key_b64 = (cstate.creds.get('team_keys') or {}).get(team_id)
-        if key_b64:
-            key = crypto.b64u_decode(key_b64)
-        else:
-            priv = crypto.b64u_decode(cstate.creds['private_key'])
-            pub = bytes(PrivateKey(priv).public_key)
-            key = next(crypto.seal_open(t['wrapped_team_key'], pub, priv)
-                       for t in api.my_teams() if t['team']['id'] == team_id)
-        thread = repo.current_thread()
-        out['thread'] = thread
+        from .index import refresh
+        engine = _engine(memgit_dir)
+        done = refresh(engine, engine.repo.current_thread())
+        if done:
+            print(json.dumps({'at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
+                              'index': done}), flush=True)
+        return done
+    except Exception:
+        return None
+
+
+def sync_once(memgit_dir: Path) -> dict:
+    """One pull-then-push of the current thread. Returns the outcome it recorded."""
+    from .client import CloudError, RefConflict
+
+    out = {'at': datetime.now(timezone.utc).isoformat(timespec='seconds')}
+    try:
         progress_path = _cloud_dir(memgit_dir) / 'autosync-progress.json'
 
         def progress(**kw):
@@ -248,10 +267,12 @@ def sync_once(memgit_dir: Path) -> dict:
             except OSError:
                 pass
 
+        engine = _engine(memgit_dir, progress)
+        thread = engine.repo.current_thread()
+        out['thread'] = thread
         for attempt in range(3):
             try:
-                pulled, pushed = SyncEngine(repo, api, cstate, key, repo_id,
-                                            progress=progress).sync(thread)
+                pulled, pushed = engine.sync(thread)
                 break
             except RefConflict:
                 # Another machine pushed between our pull and push; pull again.
@@ -320,6 +341,7 @@ def _worker(memgit_dir: Path) -> None:
             return
     os.write(fd, str(os.getpid()).encode())
     os.close(fd)
+    out = {}
     stop = threading.Event()
     threading.Thread(target=_heartbeat, args=(lock, stop), daemon=True).start()
     try:
@@ -339,6 +361,8 @@ def _worker(memgit_dir: Path) -> None:
                 lock.unlink(missing_ok=True)
         except OSError:
             pass
+    if out.get('ok'):
+        send_index(memgit_dir)       # the lock is free: a save meanwhile syncs at once
 
 
 def export_digest(memgit_dir: Path, path: Path) -> None:
@@ -368,6 +392,8 @@ def watch(memgit_dir: Path, interval: int, once: bool = False, export: Path | No
                 export_digest(memgit_dir, Path(export))
                 exported_head = out.get('head')
                 out['exported'] = str(export)
+            if out.get('ok'):
+                send_index(memgit_dir)
         except Exception as e:  # keep a long-running service alive across blips
             out = {'ok': False, 'error': f'{type(e).__name__}: {e}'}
         print(json.dumps(out), flush=True)
