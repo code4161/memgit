@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Security
+- The VS Code extension's build tools moved to vsce 4.1.1 with a patched minimatch, which clears 21 npm advisories. None of them were in the published extension. The publish workflow now uses the locked vsce, so every package it pulls in is pinned.
+
+### Fixed
+- Starting a background cloud sync no longer leaves its log file open in the calling process.
+
 ## [0.24.0] - 2026-12-31
 
 ### Added

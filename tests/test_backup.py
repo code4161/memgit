@@ -356,7 +356,8 @@ class TestParallel:
         for i in range(25):
             _add(repo, f'busy{i}')
         for p in procs:
-            assert p.wait(60) == 0, p.stderr.read()
+            _, err = p.communicate(timeout=60)
+            assert p.returncode == 0, err
         ok, msg = bk.run_backup(repo)
         assert ok, msg
         assert bk.read_last(repo).failures == 0
@@ -377,7 +378,7 @@ class TestKilled:
         assert not ok and 'running' in msg
         assert len(list(folder.glob('.*.part'))) == 1
         p.send_signal(signal.SIGKILL)
-        p.wait(10)
+        p.communicate(timeout=10)
         killed = bk.read_last(repo)
         assert killed.failures == 1 and not bk.is_due(killed)
         ok, msg = bk.run_backup(repo)

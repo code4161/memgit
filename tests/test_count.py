@@ -28,6 +28,7 @@ def api(monkeypatch):
     monkeypatch.setenv('MEMGIT_CLOUD_API', f'http://127.0.0.1:{srv.server_port}')
     yield got
     srv.shutdown()
+    srv.server_close()
 
 
 def test_nothing_is_sent_without_a_yes(api):

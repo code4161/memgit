@@ -26,7 +26,12 @@ def _serve(reply, status=200):
             pass
 
     srv = HTTPServer(('127.0.0.1', 0), H)
-    threading.Thread(target=srv.handle_request, daemon=True).start()
+
+    def once():
+        with srv:
+            srv.handle_request()
+
+    threading.Thread(target=once, daemon=True).start()
     return f'http://127.0.0.1:{srv.server_port}/api/tips', seen
 
 

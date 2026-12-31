@@ -133,12 +133,12 @@ def trigger(memgit_dir: Path, force: bool = False) -> bool:
             return False
         env = dict(os.environ, **{DISABLE_ENV: '1', 'MEMGIT_STORE': str(Path(memgit_dir).parent)})
         _trim_log(d / 'autosync.log')
-        log = open(d / 'autosync.log', 'ab')
-        subprocess.Popen(
-            [sys.executable, '-m', 'memgit.cloud.auto', str(memgit_dir)],
-            stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env,
-            start_new_session=True, close_fds=True,
-        )
+        with open(d / 'autosync.log', 'ab') as log:       # the worker holds its own copy
+            subprocess.Popen(
+                [sys.executable, '-m', 'memgit.cloud.auto', str(memgit_dir)],
+                stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env,
+                start_new_session=True, close_fds=True,
+            )
         return True
     except Exception:
         return False
