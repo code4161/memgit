@@ -13,7 +13,7 @@ pip install memgit
 
 **Mac (Homebrew):**
 ```bash
-brew tap code4161/tap && brew install memgit
+brew install code4161/tap/memgit
 ```
 
 **Windows (pip):**

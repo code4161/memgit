@@ -38,7 +38,7 @@ The plugin starts the memory server, creates the store on first use and adds the
 **Any other tool, or the full CLI:**
 
 ```bash
-pip install memgit        # or: brew tap code4161/tap && brew install memgit
+pip install memgit        # or: brew install code4161/tap/memgit
 memgit init               # creates the store, imports the memory Claude Code already keeps,
                           # and offers to connect every AI tool it finds on this machine
 ```
