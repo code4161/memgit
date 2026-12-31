@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-31
+
 ### Security
 - The VS Code extension's build tools moved to vsce 4.1.1 with a patched minimatch, which clears 21 npm advisories. None of them were in the published extension. The publish workflow now uses the locked vsce, so every package it pulls in is pinned.
 
