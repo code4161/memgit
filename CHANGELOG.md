@@ -6,6 +6,7 @@
 - The VS Code extension's build tools moved to vsce 4.1.1 with a patched minimatch, which clears 21 npm advisories. None of them were in the published extension. The publish workflow now uses the locked vsce, so every package it pulls in is pinned.
 
 ### Fixed
+- **On Windows, a save no longer leaves the store locked when another process is waiting for it.** Windows refuses to delete a file that is open, and a waiting process opens the lock file to see who holds it. The lock could stay behind, and saves failed with "store locked by another process" until it aged out. The holder now tries again.
 - Starting a background cloud sync no longer leaves its log file open in the calling process.
 
 ## [0.24.0] - 2026-12-31

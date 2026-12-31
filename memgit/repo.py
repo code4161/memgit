@@ -215,21 +215,33 @@ class Repository:
         return ' '.join(raw[:2])
 
     @staticmethod
-    def _unlink_lock_if(lp: Path, expect: Optional[str]) -> None:
+    def _unlink_lock_if(lp: Path, expect: Optional[str], wait: float = 0) -> None:
         """Delete the lockfile only if it is still the one we judged.
 
         Without this the breaker can delete a lock created by someone else in
         the microseconds since it decided to break, and a releasing holder can
         drop a lock that was taken over — either way turning one stale lock
         into a live race.
+
+        Windows refuses to delete a file another process has open, and every
+        waiter opens this one to see who holds it. A holder that gave up there
+        left its lock behind, and no save worked until it aged out. So a release
+        passes `wait` and tries again, for at most that many seconds.
         """
-        try:
-            if expect is not None:
-                if Repository._lock_token(lp.read_text().split()) != expect:
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                if expect is not None:
+                    if Repository._lock_token(lp.read_text().split()) != expect:
+                        return
+                lp.unlink()
+                return
+            except PermissionError:
+                if time.monotonic() >= deadline:
                     return
-            lp.unlink()
-        except OSError:
-            pass
+                time.sleep(0.005)
+            except OSError:
+                return
 
     @contextmanager
     def _lock(self, timeout: float = None):
@@ -281,7 +293,7 @@ class Repository:
             # Only drop the lock if it is still OURS. If a breaker removed it
             # and another writer acquired, unlinking here would release THEIR
             # critical section and cascade the very race this lock prevents.
-            self._unlink_lock_if(self._lock_path, expect=token)
+            self._unlink_lock_if(self._lock_path, expect=token, wait=5)
 
     # ── Discovery ─────────────────────────────────────────────────────────────
 

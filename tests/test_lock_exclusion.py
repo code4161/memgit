@@ -13,11 +13,19 @@ once and one memory was dropped.
 """
 import threading
 from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
 
 from memgit.models import Mnemonic
 from memgit.repo import Repository
 
 NOW = datetime(2026, 9, 6, tzinfo=timezone.utc)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    return Repository.init(tmp_path / "store")
 
 
 def test_an_unstamped_lockfile_is_never_treated_as_stale(tmp_path):
@@ -85,3 +93,29 @@ def test_concurrent_add_commit_never_loses_a_memory(tmp_path):
     assert want - set(repo.get_index()) == set(), "memories missing from TOON_INDEX"
     assert want - set(repo._mindstate_map(repo.head_sha())) == set(), \
         "memories missing from HEAD's MindState"
+
+
+def test_release_waits_for_a_reader_that_has_the_lock_open(repo, monkeypatch):
+    """Windows refuses to delete an open file, and waiters open the lock to read its owner."""
+    real, refused = Path.unlink, []
+
+    def unlink(self, *a, **kw):
+        if self == repo._lock_path and len(refused) < 3:
+            refused.append(1)
+            raise PermissionError(13, 'being used by another process')
+        return real(self, *a, **kw)
+
+    monkeypatch.setattr(Path, 'unlink', unlink)
+    with repo._lock():
+        pass
+    assert len(refused) == 3 and not repo._lock_path.exists()
+
+
+def test_a_lock_read_during_release_is_not_left_behind(repo):
+    """The same with a real open file: on Windows this fails without the retry."""
+    with repo._lock():
+        reader = open(repo._lock_path)
+        timer = threading.Timer(0.3, reader.close)
+        timer.start()
+    timer.join()
+    assert not repo._lock_path.exists()
