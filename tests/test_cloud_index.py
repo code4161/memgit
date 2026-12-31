@@ -1,7 +1,7 @@
 """The encrypted search index a connected chat app reads: made here for a store too large for the
 server, with the results of memgit's own search, and never at the cost of a sync."""
-import json
 import random
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -10,8 +10,10 @@ import pytest
 
 pytest.importorskip("nacl")
 
+from nacl.exceptions import CryptoError
+
 from memgit import scorer
-from memgit.cloud import auto, index as ix
+from memgit.cloud import auto, crypto, index as ix
 from memgit.cloud.client import ApiClient, CloudError
 from memgit.cloud.state import CloudState
 from memgit.cloud.sync import SyncEngine
@@ -111,7 +113,12 @@ def test_a_large_store_sends_an_index_that_answers_as_search_does(tmp_path):
     assert ix.refresh(engine, "main") == "sent (400 memories)"
     i = _same_as_search(cloud, repo)
     assert i.man["segs"] and i.man["recent"][-1] == repo.head_sha("main")
-    assert all("word1" not in json.dumps(d) and "m-1" not in d["data"] for d in cloud.index.values())
+    # Never look for a short word in the ciphertext: base64url can spell "m-1" by chance.
+    for d in cloud.index.values():
+        assert set(d) == {"id", "data", "version"} and re.fullmatch(r"m|s\d+\.[a-z]\d+", d["id"])
+        crypto.decrypt_object(KEY, d["data"])
+        with pytest.raises(CryptoError):
+            crypto.decrypt_object(bytes(32), d["data"])
 
 
 def test_a_small_store_is_left_to_the_server(tmp_path):
